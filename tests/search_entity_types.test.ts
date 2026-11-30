@@ -132,8 +132,10 @@ Deno.test("date filtering applies to every searchable type", () => {
       );
     }
 
+    // The only date clause left is the guard against stale far-future rows
+    // (tests/search_stale_future_date.test.ts), never a range of the caller's.
     assert(
-      !build("", "", "", "", "").includes("start_date:"),
+      !build("", "", "", "", "").replace(" AND NOT start_date:[", "").includes("start_date:"),
       "an unbounded search must not carry a date clause",
     );
   } finally {
