@@ -59,6 +59,24 @@ export interface SupplierDocumentListing {
   registerEntries: number;
   /** Requests that failed; the listing is then a lower bound. */
   warnings: string[];
+  /** Where each listed document was found (a meeting, a register or motion
+   * list), so a gap can be traced to the meeting or module it sits in rather
+   * than to 25 bare ids (`coverage_check.ts --explain`). */
+  origins: Map<string, string>;
+}
+
+/** Record a listed document together with where it was found. The first
+ * origin wins: a document attached to both a meeting and a register entry is
+ * the meeting's. */
+function addDocument(listing: SupplierDocumentListing, id: string, origin: string): void {
+  listing.documentIds.add(id);
+  if (!listing.origins.has(id)) {
+    listing.origins.set(id, origin);
+  }
+}
+
+function meetingOrigin(meeting: { id: string; name?: string; start_date?: string }): string {
+  return `meeting ${meeting.start_date?.slice(0, 10) ?? "?"} ${meeting.name ?? ""} (${meeting.id})`;
 }
 
 export interface CoverageComparison {
@@ -125,6 +143,7 @@ async function listNotubiz(
     meetings: 0,
     registerEntries: 0,
     warnings: [],
+    origins: new Map(),
   };
   const attributes = await client.getOrganizationAttributes(source.notubizOrganizationId);
 
@@ -160,7 +179,7 @@ async function listNotubiz(
       const meeting = normalizeNotubizMeeting(source, attributes, response.meeting);
       listing.meetings += 1;
       for (const document of normalizeNotubizDocuments(source, meeting)) {
-        listing.documentIds.add(document.id);
+        addDocument(listing, document.id, meetingOrigin(meeting));
       }
     } catch (error) {
       listing.warnings.push(`meeting ${meetingId}: ${errorText(error)}`);
@@ -203,7 +222,7 @@ async function listNotubiz(
           )
         : normalizeNotubizRegisterDocuments(source, module, item);
       for (const document of documents) {
-        listing.documentIds.add(document.id);
+        addDocument(listing, document.id, `module ${module.name}`);
       }
     }
   }
@@ -223,6 +242,7 @@ async function listIbabs(
     meetings: 0,
     registerEntries: 0,
     warnings: [],
+    origins: new Map(),
   };
   const meetingTypes = new Map<string, string>();
   try {
@@ -249,7 +269,7 @@ async function listIbabs(
       }
       listing.meetings += 1;
       for (const document of normalizeIbabsDocuments(source, meeting)) {
-        listing.documentIds.add(document.id);
+        addDocument(listing, document.id, meetingOrigin(meeting));
       }
     } catch (error) {
       listing.warnings.push(`meeting: ${errorText(error)}`);
@@ -290,7 +310,7 @@ async function listIbabs(
             )
           : normalizeIbabsRegisterDocuments(source, list, entry, detail);
         for (const document of documents) {
-          listing.documentIds.add(document.id);
+          addDocument(listing, document.id, `list ${list.ListName}`);
         }
       } catch (error) {
         listing.warnings.push(`entry ${entry.EntryId}: ${errorText(error)}`);
@@ -311,13 +331,14 @@ async function listGemeenteOplossingen(
     meetings: 0,
     registerEntries: 0,
     warnings: [],
+    origins: new Map(),
   };
   for (const rawMeeting of await client.listMeetingsByDateRange(dateFrom, dateTo)) {
     try {
       const meeting = normalizeGoMeeting(source, rawMeeting);
       listing.meetings += 1;
       for (const document of normalizeGoDocuments(source, meeting)) {
-        listing.documentIds.add(document.id);
+        addDocument(listing, document.id, meetingOrigin(meeting));
       }
     } catch (error) {
       listing.warnings.push(`meeting: ${errorText(error)}`);
@@ -339,6 +360,7 @@ async function listParlaeus(
     meetings: 0,
     registerEntries: 0,
     warnings: [],
+    origins: new Map(),
   };
   const summaries = await client.listAgendaSummaries(dateFrom, dateTo);
   await mapLimit(summaries, PARLAEUS_AGENDA_CONCURRENCY, async (summary) => {
@@ -347,7 +369,7 @@ async function listParlaeus(
       const { documents } = normalizeParlaeusAgenda(source, detail);
       listing.meetings += 1;
       for (const document of documents) {
-        listing.documentIds.add(document.id);
+        addDocument(listing, document.id, `agenda ${summary.agid}`);
       }
     } catch (error) {
       listing.warnings.push(`agenda ${summary.agid}: ${errorText(error)}`);
@@ -384,6 +406,28 @@ export function listSupplierDocuments(
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+/** Missing documents grouped by where the supplier lists them, largest group
+ * first. A gap of hundreds is usually a handful of meetings or one register;
+ * this is what says which. */
+export function groupMissingByOrigin(
+  missing: Iterable<string>,
+  origins: Map<string, string>,
+): Array<{ origin: string; count: number; sample: string }> {
+  const groups = new Map<string, { origin: string; count: number; sample: string }>();
+  for (const id of missing) {
+    const origin = origins.get(id) ?? "unknown";
+    const group = groups.get(origin);
+    if (group) {
+      group.count += 1;
+    } else {
+      groups.set(origin, { origin, count: 1, sample: id });
+    }
+  }
+  return [...groups.values()].sort(
+    (left, right) => right.count - left.count || left.origin.localeCompare(right.origin),
+  );
 }
 
 export const __test__ = { listNotubiz, listIbabs, listGemeenteOplossingen, listParlaeus };

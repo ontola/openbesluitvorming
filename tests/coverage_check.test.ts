@@ -4,7 +4,7 @@
 Deno.env.set("WOOZI_KV_PATH", await Deno.makeTempFile({ suffix: ".sqlite3" }));
 
 import { assertEquals } from "jsr:@std/assert";
-import { __test__, compareCoverage } from "../src/coverage/check.ts";
+import { __test__, compareCoverage, groupMissingByOrigin } from "../src/coverage/check.ts";
 import { latestCoverageChecks, recordCoverageCheck } from "../src/ops/store.ts";
 import { getNotubizSource } from "../src/sources/index.ts";
 import { __test__ as statusTest } from "../web/status_api.ts";
@@ -90,6 +90,29 @@ Deno.test("a Notubiz listing counts meeting documents and register attachments a
   assertEquals(listing.documentIds.size, 9);
   assertEquals(listing.documentIds.has("document:notubiz:gemeente:ermelo:700"), true);
   assertEquals(listing.documentIds.has("document:notubiz:gemeente:ermelo:16387622"), true);
+
+  // Each document says where it was found, so a gap can be traced (--explain).
+  const groups = groupMissingByOrigin(listing.documentIds, listing.origins);
+  assertEquals(groups[0].origin, "module Ingekomen stukken");
+  assertEquals(groups[0].count, 8);
+  assertEquals(groups[1].count, 1);
+  assertEquals(groups[1].origin.startsWith("meeting 2026-01-14 "), true, groups[1].origin);
+});
+
+Deno.test("missing documents group by origin, largest first, unknown kept", () => {
+  const origins = new Map([
+    ["document:x:1", "meeting a"],
+    ["document:x:2", "meeting b"],
+    ["document:x:3", "meeting b"],
+  ]);
+  assertEquals(
+    groupMissingByOrigin(["document:x:1", "document:x:2", "document:x:3", "document:x:4"], origins),
+    [
+      { origin: "meeting b", count: 2, sample: "document:x:2" },
+      { origin: "meeting a", count: 1, sample: "document:x:1" },
+      { origin: "unknown", count: 1, sample: "document:x:4" },
+    ],
+  );
 });
 
 Deno.test("a recorded check surfaces on the status response as coverage", async () => {

@@ -512,7 +512,36 @@ function buildQuickwitQuery(
     parts.push(rangeClause);
   }
 
+  const staleClause = staleFutureDateClause();
+  if (staleClause) {
+    parts.push(staleClause);
+  }
+
   return parts.join(" AND ");
+}
+
+/** Excludes rows dated beyond the plausibility horizon.
+ *
+ * Since 2026-09-28 the projection never writes such a date (it drops it, see
+ * `toIndexDateTime`), so any row that still carries one was projected before
+ * that and has a newer row next to it. The index is append-only and search
+ * dedupes per scan batch, so in a date-sorted list the stale 2099 row heads the
+ * list while its corrected sibling sits far below, out of the batch that could
+ * have superseded it. VNG's weekly check kept reporting Schiermonnikoog's 2099
+ * documents for exactly that reason (30 November 2026). Leaving the stale rows
+ * out lets the corrected row surface where it belongs.
+ *
+ * The bound is the horizon rounded up to the next day: every row written
+ * after the fix is at or below the horizon that applied when it was
+ * projected, which is never later than today's. A day-granular bound keeps the
+ * query string stable through the day. */
+export function staleFutureDateClause(now: Date = new Date()): string | null {
+  if (!projectionSupportsDateSort()) {
+    return null;
+  }
+  const bound = futureDateHorizon(now);
+  bound.setUTCDate(bound.getUTCDate() + 1);
+  return `NOT start_date:[${bound.toISOString().slice(0, 10)}T00:00:00Z TO *]`;
 }
 
 /** Quickwit range clause over the mapped `start_date` datetime field, or null
