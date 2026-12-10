@@ -1,4 +1,5 @@
 import { getEntityContent, parentMeetingId, searchMeetings } from "../web/search_api.ts";
+import { setTakenDownIdsForTest } from "../web/taken_down.ts";
 
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) {
@@ -1552,4 +1553,66 @@ Deno.test("meetingId is only ever a meeting (#424)", () => {
     } as never) === meeting,
     "falls back to the meeting field",
   );
+});
+
+Deno.test("searchMeetings drops taken-down documents and their pages even without a delete marker in the window", async () => {
+  const originalFetch = globalThis.fetch;
+  setTakenDownIdsForTest(["document:notubiz:gemeente:haarlem:99"]);
+
+  globalThis.fetch = async (input) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (!url.includes("/api/v1/woozi-events/search")) {
+      throw new Error(`Unexpected URL ${url}`);
+    }
+    // A free-text query matches the old rows (title and text), not the
+    // op:"delete" marker, so the marker never arrives to shadow them.
+    return new Response(
+      JSON.stringify({
+        num_hits: 3,
+        hits: [
+          {
+            time: "2026-03-31T10:00:00Z",
+            entity_id: "document:notubiz:gemeente:haarlem:99",
+            entity_type: "Document",
+            name: "Geheime brief",
+            start_date: "2025-01-14T17:00:00Z",
+            source_key: "haarlem",
+            content: "brief",
+          },
+          {
+            time: "2026-03-31T10:00:00Z",
+            entity_id: "document:notubiz:gemeente:haarlem:99:page:1",
+            parent_entity_id: "document:notubiz:gemeente:haarlem:99",
+            entity_type: "DocumentPage",
+            name: "Geheime brief",
+            start_date: "2025-01-14T17:00:00Z",
+            source_key: "haarlem",
+            content: "brief",
+          },
+          {
+            time: "2026-03-31T10:00:00Z",
+            entity_id: "document:notubiz:gemeente:haarlem:100",
+            entity_type: "Document",
+            name: "Openbare brief",
+            start_date: "2025-01-14T17:00:00Z",
+            source_key: "haarlem",
+            content: "brief",
+          },
+        ],
+      }),
+      { headers: { "content-type": "application/json" } },
+    );
+  };
+
+  try {
+    const response = await searchMeetings({ query: "brief", organization: "haarlem" });
+    const ids = response.results.map((result) => result.entityId);
+    assert(
+      ids.length === 1 && ids[0] === "document:notubiz:gemeente:haarlem:100",
+      `only the public document should remain, got ${ids.join(", ")}`,
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+    setTakenDownIdsForTest([]);
+  }
 });

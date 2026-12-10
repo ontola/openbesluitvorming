@@ -25,6 +25,7 @@ import { ObjectStorageClient } from "../src/storage/s3.ts";
 import { readTranscript } from "../src/recordings/storage.ts";
 import { pdfPageCacheKey } from "../src/documents/thumbnails.ts";
 import { futureDateHorizon } from "../src/util/plausible_date.ts";
+import { getTakenDownIds, isTakenDown } from "./taken_down.ts";
 
 type SearchHit = {
   time?: string;
@@ -1214,6 +1215,7 @@ async function collectSearchWindow(
   // for half a minute and still answer 200 (#348).
   const deadline = performance.now() + getSearchTimeoutMs();
   const phrase = queryHasPhrase(options.query);
+  const takenDown = await getTakenDownIds();
   const collected = new Map<string, SearchResult>();
   const previewKeys = new Map<string, string>();
   let rawOffset = 0;
@@ -1279,7 +1281,9 @@ async function collectSearchWindow(
       hit,
       snippet: response.snippets?.[index] as SearchSnippet | undefined,
     }));
-    const dedupedHits = groupIndexedHits(dedupeLatestIndexedHits(indexedHits));
+    const dedupedHits = groupIndexedHits(
+      dedupeLatestIndexedHits(indexedHits).filter((item) => !isTakenDown(item.hit, takenDown)),
+    );
 
     for (const { hit: document, snippet: snippets } of dedupedHits) {
       const snippet = sanitizeSnippet(snippets?.content?.[0] ?? snippets?.name?.[0]);
