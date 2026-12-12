@@ -1525,7 +1525,10 @@
       return;
     }
 
-    if (!hasActiveSearchFilters() && !view) {
+    // A link with only `view` (the sitemaps' entityUrl()) has no search to run:
+    // the API refuses one without query or organization, so open the item directly (#444).
+    const viewOnly = view && !query.trim() && !organization.trim();
+    if (viewOnly || (!hasActiveSearchFilters() && !view)) {
       searched = false;
       results = [];
       totalCount = null;
@@ -1533,8 +1536,12 @@
       hasMore = false;
       activeSearchSignature = "";
       nextSearchOffset = PAGE_SIZE;
-      closeDetail(false);
-      focusQuery();
+      if (viewOnly) {
+        await openDetailById(view, false, parsePageNumber(detailPage));
+      } else {
+        closeDetail(false);
+        focusQuery();
+      }
       return;
     }
 
