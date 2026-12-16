@@ -1,0 +1,172 @@
+From 3793e466605f3d41ba739bedf511fb6e8a548d04 Mon Sep 17 00:00:00 2001
+From: Joep Meindertsma <joep@ontola.io>
+Date: Wed, 16 Dec 2026 13:38:12 +0000
+Subject: [PATCH] Event polling 0.0.3: url is required on every resource and
+ reference
+
+Every resource has a Resources endpoint, so its url is always known. A
+reference carries the same pair (bronidentificatie, url).
+---
+ docs/event polling/versie 0.0.3/openapi.yaml | 20 +++++++++++++++++++-
+ 1 file changed, 19 insertions(+), 1 deletion(-)
+
+diff --git a/docs/event polling/versie 0.0.3/openapi.yaml b/docs/event polling/versie 0.0.3/openapi.yaml
+index a6d69ae..7710fec 100644
+--- a/docs/event polling/versie 0.0.3/openapi.yaml	
++++ b/docs/event polling/versie 0.0.3/openapi.yaml	
+@@ -128,7 +128,7 @@ info:
+     deterministisch afleiden uit (`organisatiecode`, `resourceType`,
+     `bronidentificatie`) en houdt ze daarmee stabiel over herindexaties heen.
+ 
+-    Een resource kan daarnaast een `url` hebben: de plek waar hij bij de
++    Een resource heeft daarnaast altijd een `url`: de plek waar hij bij de
+     bronhouder te vinden is. Dat is een adres, geen identiteit: sleutel als
+     afnemer op de twee velden hierboven, niet op de URL. Een verwijzing naar
+     een andere resource gebruikt hetzelfde paar (`bronidentificatie`, `url`),
+@@ -1902,6 +1902,7 @@ components:
+         organisatie; anders geldt die van de verwijzende resource.
+       required:
+         - bronidentificatie
++        - url
+       properties:
+         bronidentificatie:
+           type: string
+@@ -2024,6 +2025,7 @@ components:
+         variant nodig.
+       required:
+         - bronidentificatie
++        - url
+         - organisatie
+         - dossiertype
+         - naam
+@@ -2170,6 +2172,7 @@ components:
+         agendapunt kan onderverdeeld zijn in subagendapunten.
+       required:
+         - bronidentificatie
++        - url
+         - organisatie
+         - dossiertype
+         - agendapuntnaam
+@@ -2311,6 +2314,7 @@ components:
+         behandeld.
+       required:
+         - bronidentificatie
++        - url
+         - dossiertype
+         - webpaginalink
+         - organisatie
+@@ -2457,6 +2461,7 @@ components:
+         De stem van een raadslid verwijst hiernaar.
+       required:
+         - bronidentificatie
++        - url
+         - organisatie
+         - dossiertype
+         - natuurlijkpersoon
+@@ -2523,6 +2528,7 @@ components:
+         geldig. Dat komt voor bij bronnen die stemmen niet herleidbaar publiceren.
+       required:
+         - bronidentificatie
++        - url
+         - organisatie
+         - dossiertype
+         - agendapunt
+@@ -2597,6 +2603,7 @@ components:
+         De keuze van één deelnemer in één stemming.
+       required:
+         - bronidentificatie
++        - url
+         - organisatie
+         - dossiertype
+         - stemming
+@@ -2646,6 +2653,7 @@ components:
+         stemmen, maar bronnen publiceren het vaak alleen zo.
+       required:
+         - bronidentificatie
++        - url
+         - organisatie
+         - dossiertype
+         - stemming
+@@ -2691,6 +2699,7 @@ components:
+         Een na beraadslaging vastgestelde beslissing over een agendapunt of stuk.
+       required:
+         - bronidentificatie
++        - url
+         - organisatie
+         - dossiertype
+         - besluitresultaat
+@@ -2746,6 +2755,7 @@ components:
+         `Spreekfragment` zijn seconden vanaf het begin van deze opname.
+       required:
+         - bronidentificatie
++        - url
+         - organisatie
+         - dossiertype
+         - vergadering
+@@ -2823,6 +2833,7 @@ components:
+         Een deelnemer die spreekt tijdens een agendapunt.
+       required:
+         - bronidentificatie
++        - url
+         - organisatie
+         - dossiertype
+       properties:
+@@ -2900,6 +2911,7 @@ components:
+         griffier, inspreker. Publiceer alleen wat bij die rol openbaar is.
+       required:
+         - bronidentificatie
++        - url
+         - organisatie
+         - dossiertype
+         - naam
+@@ -2950,6 +2962,7 @@ components:
+         Een deel van een gekozen volksvertegenwoordiging.
+       required:
+         - bronidentificatie
++        - url
+         - organisatie
+         - dossiertype
+         - fractienaam
+@@ -3000,6 +3013,7 @@ components:
+         Het lidmaatschap van een persoon van een fractie, over een periode.
+       required:
+         - bronidentificatie
++        - url
+         - organisatie
+         - dossiertype
+         - fractie
+@@ -3052,6 +3066,7 @@ components:
+         Het college, gedeputeerde staten of het dagelijks bestuur van een waterschap.
+       required:
+         - bronidentificatie
++        - url
+         - organisatie
+         - dossiertype
+         - naam
+@@ -3089,6 +3104,7 @@ components:
+         Het lidmaatschap van een persoon van een dagelijks bestuur, over een periode.
+       required:
+         - bronidentificatie
++        - url
+         - organisatie
+         - dossiertype
+         - dagelijksbestuur
+@@ -3145,6 +3161,7 @@ components:
+         een ingekomen stuk) hoort geen adres in een open feed.
+       required:
+         - bronidentificatie
++        - url
+         - organisatie
+         - dossiertype
+         - informatieobject
+@@ -3199,6 +3216,7 @@ components:
+         Een onderdeel van de organisatie, bijvoorbeeld de griffie of een afdeling.
+       required:
+         - bronidentificatie
++        - url
+         - organisatie
+         - dossiertype
+         - naam
+-- 
+2.43.0
+
