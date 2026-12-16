@@ -1,0 +1,3940 @@
+From 9df318423bd022f3ce8844ecf4f0c6544ff77de4 Mon Sep 17 00:00:00 2001
+From: Joep Meindertsma <joep@ontola.io>
+Date: Wed, 16 Dec 2026 13:16:21 +0000
+Subject: [PATCH 3/4] Event polling 0.0.3: complete the feed with all ODS v2
+ resources
+
+Votes (Stemming, Stem, StemresultaatPerFractie), Besluit, video minutes
+(Mediabron, Spreekfragment, Agendapunt.mediafragmenten), people and parties
+(NatuurlijkPersoon, Fractie, lidmaatschappen, DagelijksBestuur), Indiener and
+OrganisatorischeEenheid, each with resource endpoints, a ResourceType value
+and a discriminator mapping. References point upward only, so a new vote does
+not change the contentHash of its parents. Rationale in readme.md.
+---
+ docs/event polling/versie 0.0.3/openapi.yaml | 3616 +++++++++++++-----
+ docs/event polling/versie 0.0.3/readme.md    |   87 +
+ 2 files changed, 2802 insertions(+), 901 deletions(-)
+ create mode 100644 docs/event polling/versie 0.0.3/readme.md
+
+diff --git a/docs/event polling/versie 0.0.3/openapi.yaml b/docs/event polling/versie 0.0.3/openapi.yaml
+index e4c385f..b260e39 100644
+--- a/docs/event polling/versie 0.0.3/openapi.yaml	
++++ b/docs/event polling/versie 0.0.3/openapi.yaml	
+@@ -1,8 +1,8 @@
+ openapi: "3.1.0"
+ jsonSchemaDialect: "https://spec.openapis.org/oas/3.1/dialect/base"
+ info:
+-  title: "ORI publicatiefeed — event polling (concept 0.0.2)"
+-  version: "0.0.2-concept"
++  title: "ORI publicatiefeed: event polling (concept 0.0.3)"
++  version: "0.0.3-concept"
+   description: |
+     Concept-doorontwikkeling van [event polling 0.0.1](../versie%200.0.1/openapi.yaml).
+     Doel is hetzelfde: een afnemer moet altijd kunnen synchroniseren op basis van
+@@ -483,6 +483,566 @@ paths:
+           $ref: "#/components/responses/NotFound"
+       tags:
+         - "Resources"
++  /organisaties/{organisatiecode}/aanwezigedeelnemers:
++    get:
++      operationId: "getAanwezigeDeelnemerLijst"
++      summary: "Aanwezige deelnemers opvragen"
++      description: "Huidige stand. Pagineer met `cursor`. Gebruik voor synchronisatie `GET /feed`, niet deze collectie."
++      parameters:
++        - $ref: "#/components/parameters/OrganisatiecodePath"
++        - $ref: "#/components/parameters/Cursor"
++        - $ref: "#/components/parameters/Limit"
++      responses:
++        200:
++          description: "Zoekactie geslaagd."
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/AanwezigeDeelnemerPage"
++        400:
++          $ref: "#/components/responses/BadRequest"
++        404:
++          $ref: "#/components/responses/NotFound"
++      tags:
++        - "Resources"
++  /organisaties/{organisatiecode}/aanwezigedeelnemers/{bronidentificatie}:
++    get:
++      operationId: "getAanwezigeDeelnemer"
++      summary: "Eén aanwezige deelnemer opvragen"
++      parameters:
++        - $ref: "#/components/parameters/OrganisatiecodePath"
++        - $ref: "#/components/parameters/BronidentificatiePath"
++      responses:
++        200:
++          description: "Zoekactie geslaagd."
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/AanwezigeDeelnemer"
++        404:
++          $ref: "#/components/responses/NotFound"
++      tags:
++        - "Resources"
++  /organisaties/{organisatiecode}/stemmingen:
++    get:
++      operationId: "getStemmingLijst"
++      summary: "Stemmingen opvragen"
++      description: "Huidige stand. Pagineer met `cursor`. Gebruik voor synchronisatie `GET /feed`, niet deze collectie."
++      parameters:
++        - $ref: "#/components/parameters/OrganisatiecodePath"
++        - $ref: "#/components/parameters/Cursor"
++        - $ref: "#/components/parameters/Limit"
++      responses:
++        200:
++          description: "Zoekactie geslaagd."
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/StemmingPage"
++        400:
++          $ref: "#/components/responses/BadRequest"
++        404:
++          $ref: "#/components/responses/NotFound"
++      tags:
++        - "Resources"
++  /organisaties/{organisatiecode}/stemmingen/{bronidentificatie}:
++    get:
++      operationId: "getStemming"
++      summary: "Eén stemming opvragen"
++      parameters:
++        - $ref: "#/components/parameters/OrganisatiecodePath"
++        - $ref: "#/components/parameters/BronidentificatiePath"
++      responses:
++        200:
++          description: "Zoekactie geslaagd."
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/Stemming"
++        404:
++          $ref: "#/components/responses/NotFound"
++      tags:
++        - "Resources"
++  /organisaties/{organisatiecode}/stemmen:
++    get:
++      operationId: "getStemLijst"
++      summary: "Stemmen opvragen"
++      description: "Huidige stand. Pagineer met `cursor`. Gebruik voor synchronisatie `GET /feed`, niet deze collectie."
++      parameters:
++        - $ref: "#/components/parameters/OrganisatiecodePath"
++        - $ref: "#/components/parameters/Cursor"
++        - $ref: "#/components/parameters/Limit"
++      responses:
++        200:
++          description: "Zoekactie geslaagd."
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/StemPage"
++        400:
++          $ref: "#/components/responses/BadRequest"
++        404:
++          $ref: "#/components/responses/NotFound"
++      tags:
++        - "Resources"
++  /organisaties/{organisatiecode}/stemmen/{bronidentificatie}:
++    get:
++      operationId: "getStem"
++      summary: "Eén stem opvragen"
++      parameters:
++        - $ref: "#/components/parameters/OrganisatiecodePath"
++        - $ref: "#/components/parameters/BronidentificatiePath"
++      responses:
++        200:
++          description: "Zoekactie geslaagd."
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/Stem"
++        404:
++          $ref: "#/components/responses/NotFound"
++      tags:
++        - "Resources"
++  /organisaties/{organisatiecode}/stemresultatenperfractie:
++    get:
++      operationId: "getStemresultaatPerFractieLijst"
++      summary: "Stemresultaten per fractie opvragen"
++      description: "Huidige stand. Pagineer met `cursor`. Gebruik voor synchronisatie `GET /feed`, niet deze collectie."
++      parameters:
++        - $ref: "#/components/parameters/OrganisatiecodePath"
++        - $ref: "#/components/parameters/Cursor"
++        - $ref: "#/components/parameters/Limit"
++      responses:
++        200:
++          description: "Zoekactie geslaagd."
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/StemresultaatPerFractiePage"
++        400:
++          $ref: "#/components/responses/BadRequest"
++        404:
++          $ref: "#/components/responses/NotFound"
++      tags:
++        - "Resources"
++  /organisaties/{organisatiecode}/stemresultatenperfractie/{bronidentificatie}:
++    get:
++      operationId: "getStemresultaatPerFractie"
++      summary: "Eén stemresultaat per fractie opvragen"
++      parameters:
++        - $ref: "#/components/parameters/OrganisatiecodePath"
++        - $ref: "#/components/parameters/BronidentificatiePath"
++      responses:
++        200:
++          description: "Zoekactie geslaagd."
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/StemresultaatPerFractie"
++        404:
++          $ref: "#/components/responses/NotFound"
++      tags:
++        - "Resources"
++  /organisaties/{organisatiecode}/besluiten:
++    get:
++      operationId: "getBesluitLijst"
++      summary: "Besluiten opvragen"
++      description: "Huidige stand. Pagineer met `cursor`. Gebruik voor synchronisatie `GET /feed`, niet deze collectie."
++      parameters:
++        - $ref: "#/components/parameters/OrganisatiecodePath"
++        - $ref: "#/components/parameters/Cursor"
++        - $ref: "#/components/parameters/Limit"
++      responses:
++        200:
++          description: "Zoekactie geslaagd."
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/BesluitPage"
++        400:
++          $ref: "#/components/responses/BadRequest"
++        404:
++          $ref: "#/components/responses/NotFound"
++      tags:
++        - "Resources"
++  /organisaties/{organisatiecode}/besluiten/{bronidentificatie}:
++    get:
++      operationId: "getBesluit"
++      summary: "Eén besluit opvragen"
++      parameters:
++        - $ref: "#/components/parameters/OrganisatiecodePath"
++        - $ref: "#/components/parameters/BronidentificatiePath"
++      responses:
++        200:
++          description: "Zoekactie geslaagd."
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/Besluit"
++        404:
++          $ref: "#/components/responses/NotFound"
++      tags:
++        - "Resources"
++  /organisaties/{organisatiecode}/mediabronnen:
++    get:
++      operationId: "getMediabronLijst"
++      summary: "Mediabronnen opvragen"
++      description: "Huidige stand. Pagineer met `cursor`. Gebruik voor synchronisatie `GET /feed`, niet deze collectie."
++      parameters:
++        - $ref: "#/components/parameters/OrganisatiecodePath"
++        - $ref: "#/components/parameters/Cursor"
++        - $ref: "#/components/parameters/Limit"
++      responses:
++        200:
++          description: "Zoekactie geslaagd."
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/MediabronPage"
++        400:
++          $ref: "#/components/responses/BadRequest"
++        404:
++          $ref: "#/components/responses/NotFound"
++      tags:
++        - "Resources"
++  /organisaties/{organisatiecode}/mediabronnen/{bronidentificatie}:
++    get:
++      operationId: "getMediabron"
++      summary: "Eén mediabron opvragen"
++      parameters:
++        - $ref: "#/components/parameters/OrganisatiecodePath"
++        - $ref: "#/components/parameters/BronidentificatiePath"
++      responses:
++        200:
++          description: "Zoekactie geslaagd."
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/Mediabron"
++        404:
++          $ref: "#/components/responses/NotFound"
++      tags:
++        - "Resources"
++  /organisaties/{organisatiecode}/spreekfragmenten:
++    get:
++      operationId: "getSpreekfragmentLijst"
++      summary: "Spreekfragmenten opvragen"
++      description: "Huidige stand. Pagineer met `cursor`. Gebruik voor synchronisatie `GET /feed`, niet deze collectie."
++      parameters:
++        - $ref: "#/components/parameters/OrganisatiecodePath"
++        - $ref: "#/components/parameters/Cursor"
++        - $ref: "#/components/parameters/Limit"
++      responses:
++        200:
++          description: "Zoekactie geslaagd."
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/SpreekfragmentPage"
++        400:
++          $ref: "#/components/responses/BadRequest"
++        404:
++          $ref: "#/components/responses/NotFound"
++      tags:
++        - "Resources"
++  /organisaties/{organisatiecode}/spreekfragmenten/{bronidentificatie}:
++    get:
++      operationId: "getSpreekfragment"
++      summary: "Eén spreekfragment opvragen"
++      parameters:
++        - $ref: "#/components/parameters/OrganisatiecodePath"
++        - $ref: "#/components/parameters/BronidentificatiePath"
++      responses:
++        200:
++          description: "Zoekactie geslaagd."
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/Spreekfragment"
++        404:
++          $ref: "#/components/responses/NotFound"
++      tags:
++        - "Resources"
++  /organisaties/{organisatiecode}/natuurlijkepersonen:
++    get:
++      operationId: "getNatuurlijkPersoonLijst"
++      summary: "Natuurlijke personen opvragen"
++      description: "Huidige stand. Pagineer met `cursor`. Gebruik voor synchronisatie `GET /feed`, niet deze collectie."
++      parameters:
++        - $ref: "#/components/parameters/OrganisatiecodePath"
++        - $ref: "#/components/parameters/Cursor"
++        - $ref: "#/components/parameters/Limit"
++      responses:
++        200:
++          description: "Zoekactie geslaagd."
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/NatuurlijkPersoonPage"
++        400:
++          $ref: "#/components/responses/BadRequest"
++        404:
++          $ref: "#/components/responses/NotFound"
++      tags:
++        - "Resources"
++  /organisaties/{organisatiecode}/natuurlijkepersonen/{bronidentificatie}:
++    get:
++      operationId: "getNatuurlijkPersoon"
++      summary: "Eén natuurlijk persoon opvragen"
++      parameters:
++        - $ref: "#/components/parameters/OrganisatiecodePath"
++        - $ref: "#/components/parameters/BronidentificatiePath"
++      responses:
++        200:
++          description: "Zoekactie geslaagd."
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/NatuurlijkPersoon"
++        404:
++          $ref: "#/components/responses/NotFound"
++      tags:
++        - "Resources"
++  /organisaties/{organisatiecode}/fracties:
++    get:
++      operationId: "getFractieLijst"
++      summary: "Fracties opvragen"
++      description: "Huidige stand. Pagineer met `cursor`. Gebruik voor synchronisatie `GET /feed`, niet deze collectie."
++      parameters:
++        - $ref: "#/components/parameters/OrganisatiecodePath"
++        - $ref: "#/components/parameters/Cursor"
++        - $ref: "#/components/parameters/Limit"
++      responses:
++        200:
++          description: "Zoekactie geslaagd."
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/FractiePage"
++        400:
++          $ref: "#/components/responses/BadRequest"
++        404:
++          $ref: "#/components/responses/NotFound"
++      tags:
++        - "Resources"
++  /organisaties/{organisatiecode}/fracties/{bronidentificatie}:
++    get:
++      operationId: "getFractie"
++      summary: "Eén fractie opvragen"
++      parameters:
++        - $ref: "#/components/parameters/OrganisatiecodePath"
++        - $ref: "#/components/parameters/BronidentificatiePath"
++      responses:
++        200:
++          description: "Zoekactie geslaagd."
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/Fractie"
++        404:
++          $ref: "#/components/responses/NotFound"
++      tags:
++        - "Resources"
++  /organisaties/{organisatiecode}/fractielidmaatschappen:
++    get:
++      operationId: "getFractieLidmaatschapLijst"
++      summary: "Fractielidmaatschappen opvragen"
++      description: "Huidige stand. Pagineer met `cursor`. Gebruik voor synchronisatie `GET /feed`, niet deze collectie."
++      parameters:
++        - $ref: "#/components/parameters/OrganisatiecodePath"
++        - $ref: "#/components/parameters/Cursor"
++        - $ref: "#/components/parameters/Limit"
++      responses:
++        200:
++          description: "Zoekactie geslaagd."
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/FractieLidmaatschapPage"
++        400:
++          $ref: "#/components/responses/BadRequest"
++        404:
++          $ref: "#/components/responses/NotFound"
++      tags:
++        - "Resources"
++  /organisaties/{organisatiecode}/fractielidmaatschappen/{bronidentificatie}:
++    get:
++      operationId: "getFractieLidmaatschap"
++      summary: "Eén fractielidmaatschap opvragen"
++      parameters:
++        - $ref: "#/components/parameters/OrganisatiecodePath"
++        - $ref: "#/components/parameters/BronidentificatiePath"
++      responses:
++        200:
++          description: "Zoekactie geslaagd."
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/FractieLidmaatschap"
++        404:
++          $ref: "#/components/responses/NotFound"
++      tags:
++        - "Resources"
++  /organisaties/{organisatiecode}/dagelijksbesturen:
++    get:
++      operationId: "getDagelijksBestuurLijst"
++      summary: "Dagelijkse besturen opvragen"
++      description: "Huidige stand. Pagineer met `cursor`. Gebruik voor synchronisatie `GET /feed`, niet deze collectie."
++      parameters:
++        - $ref: "#/components/parameters/OrganisatiecodePath"
++        - $ref: "#/components/parameters/Cursor"
++        - $ref: "#/components/parameters/Limit"
++      responses:
++        200:
++          description: "Zoekactie geslaagd."
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/DagelijksBestuurPage"
++        400:
++          $ref: "#/components/responses/BadRequest"
++        404:
++          $ref: "#/components/responses/NotFound"
++      tags:
++        - "Resources"
++  /organisaties/{organisatiecode}/dagelijksbesturen/{bronidentificatie}:
++    get:
++      operationId: "getDagelijksBestuur"
++      summary: "Eén dagelijks bestuur opvragen"
++      parameters:
++        - $ref: "#/components/parameters/OrganisatiecodePath"
++        - $ref: "#/components/parameters/BronidentificatiePath"
++      responses:
++        200:
++          description: "Zoekactie geslaagd."
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/DagelijksBestuur"
++        404:
++          $ref: "#/components/responses/NotFound"
++      tags:
++        - "Resources"
++  /organisaties/{organisatiecode}/dagelijksbestuurlidmaatschappen:
++    get:
++      operationId: "getDagelijksBestuurLidmaatschapLijst"
++      summary: "Lidmaatschappen van een dagelijks bestuur opvragen"
++      description: "Huidige stand. Pagineer met `cursor`. Gebruik voor synchronisatie `GET /feed`, niet deze collectie."
++      parameters:
++        - $ref: "#/components/parameters/OrganisatiecodePath"
++        - $ref: "#/components/parameters/Cursor"
++        - $ref: "#/components/parameters/Limit"
++      responses:
++        200:
++          description: "Zoekactie geslaagd."
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/DagelijksBestuurLidmaatschapPage"
++        400:
++          $ref: "#/components/responses/BadRequest"
++        404:
++          $ref: "#/components/responses/NotFound"
++      tags:
++        - "Resources"
++  /organisaties/{organisatiecode}/dagelijksbestuurlidmaatschappen/{bronidentificatie}:
++    get:
++      operationId: "getDagelijksBestuurLidmaatschap"
++      summary: "Eén lidmaatschap van een dagelijks bestuur opvragen"
++      parameters:
++        - $ref: "#/components/parameters/OrganisatiecodePath"
++        - $ref: "#/components/parameters/BronidentificatiePath"
++      responses:
++        200:
++          description: "Zoekactie geslaagd."
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/DagelijksBestuurLidmaatschap"
++        404:
++          $ref: "#/components/responses/NotFound"
++      tags:
++        - "Resources"
++  /organisaties/{organisatiecode}/indieners:
++    get:
++      operationId: "getIndienerLijst"
++      summary: "Indieners opvragen"
++      description: "Huidige stand. Pagineer met `cursor`. Gebruik voor synchronisatie `GET /feed`, niet deze collectie."
++      parameters:
++        - $ref: "#/components/parameters/OrganisatiecodePath"
++        - $ref: "#/components/parameters/Cursor"
++        - $ref: "#/components/parameters/Limit"
++      responses:
++        200:
++          description: "Zoekactie geslaagd."
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/IndienerPage"
++        400:
++          $ref: "#/components/responses/BadRequest"
++        404:
++          $ref: "#/components/responses/NotFound"
++      tags:
++        - "Resources"
++  /organisaties/{organisatiecode}/indieners/{bronidentificatie}:
++    get:
++      operationId: "getIndiener"
++      summary: "Eén indiener opvragen"
++      parameters:
++        - $ref: "#/components/parameters/OrganisatiecodePath"
++        - $ref: "#/components/parameters/BronidentificatiePath"
++      responses:
++        200:
++          description: "Zoekactie geslaagd."
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/Indiener"
++        404:
++          $ref: "#/components/responses/NotFound"
++      tags:
++        - "Resources"
++  /organisaties/{organisatiecode}/organisatorischeeenheden:
++    get:
++      operationId: "getOrganisatorischeEenheidLijst"
++      summary: "Organisatorische eenheden opvragen"
++      description: "Huidige stand. Pagineer met `cursor`. Gebruik voor synchronisatie `GET /feed`, niet deze collectie."
++      parameters:
++        - $ref: "#/components/parameters/OrganisatiecodePath"
++        - $ref: "#/components/parameters/Cursor"
++        - $ref: "#/components/parameters/Limit"
++      responses:
++        200:
++          description: "Zoekactie geslaagd."
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/OrganisatorischeEenheidPage"
++        400:
++          $ref: "#/components/responses/BadRequest"
++        404:
++          $ref: "#/components/responses/NotFound"
++      tags:
++        - "Resources"
++  /organisaties/{organisatiecode}/organisatorischeeenheden/{bronidentificatie}:
++    get:
++      operationId: "getOrganisatorischeEenheid"
++      summary: "Eén organisatorische eenheid opvragen"
++      parameters:
++        - $ref: "#/components/parameters/OrganisatiecodePath"
++        - $ref: "#/components/parameters/BronidentificatiePath"
++      responses:
++        200:
++          description: "Zoekactie geslaagd."
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/OrganisatorischeEenheid"
++        404:
++          $ref: "#/components/responses/NotFound"
++      tags:
++        - "Resources"
+ components:
+   parameters:
+     Cursor:
+@@ -492,643 +1052,1976 @@ components:
+       schema:
+         type: string
+       description: |
+-        Opake positie-aanduiding uit een eerder antwoord. Laat weg om bij het
+-        begin te starten. Behandel de waarde als ondeelbaar: het formaat is geen
+-        contract en kan wijzigen.
+-      example: "c2VxOjEyMzQ1"
+-    Limit:
+-      name: limit
+-      in: query
+-      required: false
+-      schema:
+-        type: integer
+-        minimum: 1
+-        maximum: 1000
+-        default: 500
+-      description: "Maximum aantal records per pagina."
+-    OrganisatiecodeFilter:
+-      name: organisatiecode
+-      in: query
+-      required: false
+-      schema:
+-        $ref: "#/components/schemas/Organisatiecode"
+-      description: "Filter op organisatie. Relevant wanneer één feed meerdere organisaties bedient. Kleine letters zijn normatief; de bronhouder normaliseert hoofdletters."
+-      example: "gm0363"
+-    OrganisatiecodePath:
+-      name: organisatiecode
+-      in: path
+-      required: true
+-      schema:
+-        $ref: "#/components/schemas/Organisatiecode"
+-      description: "De TOOI-code van de organisatie."
+-      example: "gm0363"
+-    BronidentificatiePath:
+-      name: bronidentificatie
+-      in: path
+-      required: true
+-      schema:
+-        type: string
+-        minLength: 1
+-      description: "De sleutel van de resource bij het bestuursorgaan zelf. URL-encodeer waarden met bijzondere tekens."
+-      example: "vg-2026-0412"
+-    ResourceTypeFilter:
+-      name: resourceType
+-      in: query
+-      required: false
+-      schema:
+-        $ref: "#/components/schemas/ResourceType"
+-      description: "Filter op resourcetype."
+-  responses:
+-    BadRequest:
+-      description: "Ongeldig verzoek, bijvoorbeeld een onbekende of verlopen cursor."
+-      content:
+-        application/problem+json:
+-          schema:
+-            $ref: "#/components/schemas/Problem"
+-    NotFound:
+-      description: "De gevraagde resource is niet gevonden."
+-      content:
+-        application/problem+json:
+-          schema:
+-            $ref: "#/components/schemas/Problem"
+-    TooManyRequests:
+-      description: "Te veel verzoeken."
+-      headers:
+-        Retry-After:
+-          description: "Aantal seconden voordat een nieuw verzoek zinvol is."
+-          schema:
+-            type: integer
+-      content:
+-        application/problem+json:
+-          schema:
+-            $ref: "#/components/schemas/Problem"
+-    ServiceUnavailable:
+-      description: "Tijdelijk niet beschikbaar. Een afnemer bewaart zijn cursor en probeert het later opnieuw."
+-      headers:
+-        Retry-After:
+-          description: "Aantal seconden voordat een nieuw verzoek zinvol is."
+-          schema:
+-            type: integer
+-      content:
+-        application/problem+json:
+-          schema:
+-            $ref: "#/components/schemas/Problem"
+-  schemas:
+-    Problem:
++        Opake positie-aanduiding uit een eerder antwoord. Laat weg om bij het
++        begin te starten. Behandel de waarde als ondeelbaar: het formaat is geen
++        contract en kan wijzigen.
++      example: "c2VxOjEyMzQ1"
++    Limit:
++      name: limit
++      in: query
++      required: false
++      schema:
++        type: integer
++        minimum: 1
++        maximum: 1000
++        default: 500
++      description: "Maximum aantal records per pagina."
++    OrganisatiecodeFilter:
++      name: organisatiecode
++      in: query
++      required: false
++      schema:
++        $ref: "#/components/schemas/Organisatiecode"
++      description: "Filter op organisatie. Relevant wanneer één feed meerdere organisaties bedient. Kleine letters zijn normatief; de bronhouder normaliseert hoofdletters."
++      example: "gm0363"
++    OrganisatiecodePath:
++      name: organisatiecode
++      in: path
++      required: true
++      schema:
++        $ref: "#/components/schemas/Organisatiecode"
++      description: "De TOOI-code van de organisatie."
++      example: "gm0363"
++    BronidentificatiePath:
++      name: bronidentificatie
++      in: path
++      required: true
++      schema:
++        type: string
++        minLength: 1
++      description: "De sleutel van de resource bij het bestuursorgaan zelf. URL-encodeer waarden met bijzondere tekens."
++      example: "vg-2026-0412"
++    ResourceTypeFilter:
++      name: resourceType
++      in: query
++      required: false
++      schema:
++        $ref: "#/components/schemas/ResourceType"
++      description: "Filter op resourcetype."
++  responses:
++    BadRequest:
++      description: "Ongeldig verzoek, bijvoorbeeld een onbekende of verlopen cursor."
++      content:
++        application/problem+json:
++          schema:
++            $ref: "#/components/schemas/Problem"
++    NotFound:
++      description: "De gevraagde resource is niet gevonden."
++      content:
++        application/problem+json:
++          schema:
++            $ref: "#/components/schemas/Problem"
++    TooManyRequests:
++      description: "Te veel verzoeken."
++      headers:
++        Retry-After:
++          description: "Aantal seconden voordat een nieuw verzoek zinvol is."
++          schema:
++            type: integer
++      content:
++        application/problem+json:
++          schema:
++            $ref: "#/components/schemas/Problem"
++    ServiceUnavailable:
++      description: "Tijdelijk niet beschikbaar. Een afnemer bewaart zijn cursor en probeert het later opnieuw."
++      headers:
++        Retry-After:
++          description: "Aantal seconden voordat een nieuw verzoek zinvol is."
++          schema:
++            type: integer
++      content:
++        application/problem+json:
++          schema:
++            $ref: "#/components/schemas/Problem"
++  schemas:
++    Problem:
++      type: object
++      description: "Foutantwoord volgens RFC 9457 (`application/problem+json`), conform de API-strategie-extensies."
++      required:
++        - status
++        - title
++      properties:
++        type:
++          type: string
++          format: uri
++          description: "URI die het fouttype identificeert."
++          example: "https://ris.gemeente-voorbeeld.nl/problems/ongeldige-cursor"
++        title:
++          type: string
++          description: "Korte, mensleesbare samenvatting van het fouttype."
++          example: "Ongeldige cursor"
++        status:
++          type: integer
++          format: int32
++          description: "De HTTP-statuscode."
++          example: 400
++        detail:
++          type: string
++          description: "Uitleg specifiek voor dit voorval."
++          example: "De meegegeven cursor valt buiten de bewaarde historie; start opnieuw vanaf /snapshot."
++        instance:
++          type: string
++          format: uri
++          description: "URI van dit specifieke voorval."
++        invalidParams:
++          type: array
++          description: "Per veld of parameter wat er ontbreekt of niet klopt."
++          items:
++            type: object
++            required:
++              - name
++              - reason
++            properties:
++              name:
++                type: string
++                example: "limit"
++              reason:
++                type: string
++                example: "Moet tussen 1 en 1000 liggen."
++    Servicedocument:
++      type: object
++      description: "Beschrijft wat deze feed aanbiedt, zodat een afnemer zich kan aansluiten zonder buitenboord-documentatie."
++      required:
++        - rol
++        - organisaties
++        - resourceTypes
++        - feedUrl
++        - snapshotUrl
++      properties:
++        rol:
++          type: string
++          enum:
++            - bronhouder
++            - aggregator
++          description: |
++            Publiceert deze feed de eigen raadsinformatie van de organisatie(s),
++            of bundelt hij feeds van anderen? Beide zijn geldig en gebruiken
++            hetzelfde contract; een afnemer die de kortste weg naar de bron wil,
++            kan hierop kiezen.
++          example: "bronhouder"
++        organisaties:
++          type: array
++          description: "De organisaties waarvan deze feed wijzigingen publiceert."
++          minItems: 1
++          items:
++            type: object
++            required:
++              - organisatiecode
++              - naam
++            properties:
++              organisatiecode:
++                $ref: "#/components/schemas/Organisatiecode"
++              naam:
++                type: string
++                example: "Gemeente Amsterdam"
++              laatstBijgewerkt:
++                type: string
++                format: date-time
++                description: |
++                  Tot welk moment deze feed voor deze organisatie bij is. Voor
++                  een bronhouder is dat vrijwel altijd nu; een aggregator maakt
++                  hiermee zichtbaar dat hij achterloopt of een bron tijdelijk
++                  niet kan bereiken. Voorkomt dat een afnemer een achterstand
++                  aanziet voor "er is niets gebeurd".
++                example: "2026-03-26T10:12:00Z"
++              herkomst:
++                type: string
++                format: uri
++                description: "Alleen bij `rol: aggregator`: uit welke feed de gegevens van deze organisatie komen. Ontbreekt zolang een aggregator een andere route gebruikt, bijvoorbeeld een leveranciers-API die nog geen feed aanbiedt."
++                example: "https://ris.gemeente-voorbeeld.nl/ori/v1/feed"
++        resourceTypes:
++          type: array
++          description: "De resourcetypes die in deze feed voorkomen."
++          items:
++            $ref: "#/components/schemas/ResourceType"
++        feedUrl:
++          type: string
++          format: uri
++          example: "https://ris.gemeente-voorbeeld.nl/ori/v1/feed"
++        snapshotUrl:
++          type: string
++          format: uri
++          example: "https://ris.gemeente-voorbeeld.nl/ori/v1/snapshot"
++        streamUrl:
++          type: string
++          format: uri
++          description: "Aanwezig als deze feed ook een SSE-stream aanbiedt."
++        historieVanaf:
++          type: string
++          format: date
++          description: "Vanaf welke datum de feedhistorie teruggaat. Ouder materiaal is alleen via de snapshot te krijgen."
++          example: "2010-01-01"
++        retentie:
++          type: string
++          description: "Hoe lang feedrecords bewaard blijven; `permanent` als er niets wordt opgeruimd. Een afnemer die langer wegblijft, herstart via de snapshot."
++          example: "permanent"
++        contact:
++          type: string
++          format: uri
++          description: "Waar een afnemer terecht kan bij problemen."
++          example: "mailto:opendata@gemeente-voorbeeld.nl"
++        licentie:
++          type: string
++          format: uri
++          description: "De licentie waaronder de gegevens worden gepubliceerd."
++          example: "https://creativecommons.org/publicdomain/zero/1.0/deed.nl"
++    Organisatiecode:
++      type: string
++      pattern: "^(gm[0-9]{4}|pv[0-9]{2}|ws[0-9]{4})$"
++      description: "De code van de organisatie volgens TOOI, in kleine letters. Bijvoorbeeld `gm0363` (Amsterdam), `pv27` (Noord-Holland), `ws0654` (Aa en Maas)."
++      example: "gm0363"
++    ResourceType:
++      type: string
++      enum:
++        - Vergadering
++        - Agendapunt
++        - Informatieobject
++        - AanwezigeDeelnemer
++        - Stemming
++        - Stem
++        - StemresultaatPerFractie
++        - Besluit
++        - Mediabron
++        - Spreekfragment
++        - NatuurlijkPersoon
++        - Fractie
++        - FractieLidmaatschap
++        - DagelijksBestuur
++        - DagelijksBestuurLidmaatschap
++        - Indiener
++        - OrganisatorischeEenheid
++      description: "Het type resource."
++      example: "Agendapunt"
++    ResourceSleutel:
++      type: object
++      description: |
++        De identiteit van een resource: landelijk uniek, en houdbaar als een
++        organisatie van leverancier wisselt of een feed van domein verhuist.
++      required:
++        - organisatiecode
++        - bronidentificatie
++      properties:
++        organisatiecode:
++          $ref: "#/components/schemas/Organisatiecode"
++        bronidentificatie:
++          type: string
++          minLength: 1
++          description: "De sleutel van dit object bij het bestuursorgaan zelf (het ID in het raadsinformatiesysteem)."
++          example: "vg-2026-0412"
++    Operatie:
++      type: string
++      enum:
++        - upsert
++        - delete
++        - redact
++      description: |
++        - `upsert`: volledige toestand van de resource (replace-semantiek).
++        - `delete`: de resource is niet langer openbaar of bestond niet.
++        - `redact`: als `delete`, plus: eerdere inhoud over deze resource is uit
++          de feedhistorie verwijderd.
++      example: "upsert"
++    VerwijderReden:
++      type: string
++      enum:
++        - ingetrokken
++        - correctie
++        - niet_langer_openbaar
++        - persoonsgegevens
++        - overig
++      description: |
++        - `ingetrokken`: het bestuursorgaan heeft het object ingetrokken.
++        - `correctie`: onjuist of dubbel gepubliceerd.
++        - `niet_langer_openbaar`: valt onder een uitzonderingsgrond van de Woo.
++        - `persoonsgegevens`: moet worden verwijderd omdat er persoonsgegevens
++          onrechtmatig openbaar zijn gemaakt. Leidt doorgaans tot `redact`.
++        - `overig`: alleen met een toelichting in `toelichting`.
++
++        Een TOOI-waardelijst is hier te verkiezen boven een enum in de OAS; zie
++        readme.md.
++      example: "ingetrokken"
++    FeedRecord:
++      type: object
++      description: |
++        Één wijziging in de feed. Compact van opzet: metadata en verwijzingen,
++        niet de inhoud van bijlagen. Het bestand zelf staat achter
++        `data.bestandsurl`.
++      required:
++        - sequenceNumber
++        - op
++        - resourceType
++        - resource
++        - storedAt
++      properties:
++        sequenceNumber:
++          type: integer
++          minimum: 1
++          description: "Door de bronhouder toegekend, per feed monotoon oplopend. De ordeningssleutel van de feed."
++          example: 42
++        op:
++          $ref: "#/components/schemas/Operatie"
++        resourceType:
++          $ref: "#/components/schemas/ResourceType"
++        resource:
++          $ref: "#/components/schemas/ResourceSleutel"
++        contentHash:
++          type: string
++          pattern: "^sha256:[0-9a-f]{64}$"
++          description: |
++            Hash over de inhoud van `data`. Leg geen nieuw record vast wanneer de
++            hash gelijk is aan de vorige toestand van dezelfde resource, zodat
++            een herindexatie geen storm van no-op-records oplevert. Aanwezig bij
++            `op: upsert`.
++          example: "sha256:9f2c1e0b7d4a5c6e8f0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60"
++        storedAt:
++          type: string
++          format: date-time
++          description: "Tijdstip waarop de bronhouder deze wijziging in de feed heeft vastgelegd."
++          example: "2026-03-12T10:00:05Z"
++        gewijzigdOp:
++          type: string
++          format: date-time
++          description: "Tijdstip van de wijziging in het bronsysteem, als dat wordt bijgehouden. Informatief: niet monotoon, dus niet geschikt om op te synchroniseren."
++          example: "2026-03-12T10:00:00Z"
++        herkomst:
++          type: object
++          description: |
++            Alleen door een aggregator gevuld: uit welke feed dit record komt.
++            Maakt de keten traceerbaar en laat een afnemer zien of twee
++            aggregatoren dezelfde bron doorgeven. Een bronhouder laat dit weg.
++          required:
++            - feedUrl
++          properties:
++            feedUrl:
++              type: string
++              format: uri
++              description: "De feed waaruit dit record is overgenomen."
++              example: "https://ris.gemeente-voorbeeld.nl/ori/v1/feed"
++            sequenceNumber:
++              type: integer
++              description: "Het `sequenceNumber` dat dit record in die feed had. Geldt alleen daar: gebruik voor deze feed het `sequenceNumber` hierboven."
++              example: 42
++        data:
++          description: |
++            De volledige toestand van de resource. Aanwezig bij `op: upsert`.
++
++            `data` is dezelfde representatie die de resource-endpoints
++            teruggeven, en bevat dus zelf ook `bronidentificatie` en `url`.
++            Dat is bewust: een resource die los wordt opgevraagd, heeft geen
++            feedrecord om zich heen. `data.bronidentificatie` en de
++            organisatiecode van `data.organisatie` zijn gelijk aan
++            `resource.bronidentificatie` en `resource.organisatiecode`. Het
++            adres van de resource staat in `data.url`; het feedrecord herhaalt
++            het niet.
++          oneOf:
++            - $ref: "#/components/schemas/Vergadering"
++            - $ref: "#/components/schemas/Agendapunt"
++            - $ref: "#/components/schemas/InformatieObject"
++            - $ref: "#/components/schemas/AanwezigeDeelnemer"
++            - $ref: "#/components/schemas/Stemming"
++            - $ref: "#/components/schemas/Stem"
++            - $ref: "#/components/schemas/StemresultaatPerFractie"
++            - $ref: "#/components/schemas/Besluit"
++            - $ref: "#/components/schemas/Mediabron"
++            - $ref: "#/components/schemas/Spreekfragment"
++            - $ref: "#/components/schemas/NatuurlijkPersoon"
++            - $ref: "#/components/schemas/Fractie"
++            - $ref: "#/components/schemas/FractieLidmaatschap"
++            - $ref: "#/components/schemas/DagelijksBestuur"
++            - $ref: "#/components/schemas/DagelijksBestuurLidmaatschap"
++            - $ref: "#/components/schemas/Indiener"
++            - $ref: "#/components/schemas/OrganisatorischeEenheid"
++          discriminator:
++            propertyName: dossiertype
++            mapping:
++              vergadering: "#/components/schemas/Vergadering"
++              agendapunt: "#/components/schemas/Agendapunt"
++              informatieobject: "#/components/schemas/InformatieObject"
++              aanwezigedeelnemer: "#/components/schemas/AanwezigeDeelnemer"
++              stemming: "#/components/schemas/Stemming"
++              stem: "#/components/schemas/Stem"
++              stemresultaatperfractie: "#/components/schemas/StemresultaatPerFractie"
++              besluit: "#/components/schemas/Besluit"
++              mediabron: "#/components/schemas/Mediabron"
++              spreekfragment: "#/components/schemas/Spreekfragment"
++              natuurlijkpersoon: "#/components/schemas/NatuurlijkPersoon"
++              fractie: "#/components/schemas/Fractie"
++              fractielidmaatschap: "#/components/schemas/FractieLidmaatschap"
++              dagelijksbestuur: "#/components/schemas/DagelijksBestuur"
++              dagelijksbestuurlidmaatschap: "#/components/schemas/DagelijksBestuurLidmaatschap"
++              indiener: "#/components/schemas/Indiener"
++              organisatorischeeenheid: "#/components/schemas/OrganisatorischeEenheid"
++        verwijderreden:
++          allOf:
++            - $ref: "#/components/schemas/VerwijderReden"
++            - description: "Aanwezig bij `op: delete` en `op: redact`."
++        toelichting:
++          type: string
++          description: "Vrije toelichting, bijvoorbeeld bij `verwijderreden: overig`."
++          example: "Document vervangen door een nieuwe versie."
++        geredigeerdeSequenceNumbers:
++          type: array
++          description: |
++            Alleen bij `op: redact`: de `sequenceNumber`s waarvan de inhoud uit de
++            feedhistorie is verwijderd. Een afnemer die deze records eerder heeft
++            opgehaald, verwijdert de betreffende gegevens ook uit zijn eigen
++            kopie, caches en afgeleide producten. Dit zijn de enige toegestane
++            gaten in de reeks.
++          items:
++            type: integer
++          example: [17, 29]
++    FeedPage:
++      type: object
++      description: "Eén pagina uit de feed."
++      required:
++        - records
++        - cursor
++        - head
++        - hasMore
++      properties:
++        records:
++          type: array
++          description: "De records op deze pagina, oplopend op `sequenceNumber`. Leeg wanneer de afnemer bij is."
++          items:
++            $ref: "#/components/schemas/FeedRecord"
++        cursor:
++          type: string
++          description: "Positie ná de laatste record op deze pagina. Bewaar deze en geef hem mee bij de volgende aanroep."
++          example: "c2VxOjEyMzQ1"
++        head:
++          type: integer
++          description: "Het hoogste `sequenceNumber` in de feed op het moment van antwoorden. Het verschil met het laatste record is de achterstand."
++          example: 120345
++        hasMore:
++          type: boolean
++          description: "`false` betekent: je bent bij. Bewaar de cursor en poll later opnieuw."
++          example: true
++        next:
++          type:
++            - string
++            - "null"
++          format: uri
++          description: "Volledige URL voor de volgende pagina, of `null` bij `hasMore: false`."
++    SnapshotPage:
++      type: object
++      description: "Eén pagina uit de huidige stand."
++      required:
++        - records
++        - feedCursor
++        - hasMore
++      properties:
++        records:
++          type: array
++          description: "De laatste toestand per resource; altijd `op: upsert`."
++          items:
++            $ref: "#/components/schemas/FeedRecord"
++        feedCursor:
++          type: string
++          description: |
++            De cursor waarmee je na het doorlopen van deze snapshot verdergaat op
++            `GET /feed`. Neem de waarde van de **eerste** pagina: die is
++            vastgesteld vóórdat de snapshotrijen werden gelezen, zodat
++            wijzigingen tijdens het doorlopen niet worden gemist. Hij wordt op
++            elke pagina meegegeven om hervatten eenvoudig te houden.
++          example: "c2VxOjEyMDAwMA"
++        cursor:
++          type:
++            - string
++            - "null"
++          description: "Positie voor de volgende snapshotpagina, of `null` als dit de laatste is."
++        hasMore:
++          type: boolean
++          example: true
++        next:
++          type:
++            - string
++            - "null"
++          format: uri
++          description: "Volledige URL voor de volgende pagina."
++    VergaderingPage:
++      type: object
++      required:
++        - results
++        - hasMore
++      properties:
++        results:
++          type: array
++          items:
++            $ref: "#/components/schemas/Vergadering"
++        cursor:
++          type:
++            - string
++            - "null"
++        hasMore:
++          type: boolean
++        next:
++          type:
++            - string
++            - "null"
++          format: uri
++    AgendapuntPage:
++      type: object
++      required:
++        - results
++        - hasMore
++      properties:
++        results:
++          type: array
++          items:
++            $ref: "#/components/schemas/Agendapunt"
++        cursor:
++          type:
++            - string
++            - "null"
++        hasMore:
++          type: boolean
++        next:
++          type:
++            - string
++            - "null"
++          format: uri
++    InformatieObjectPage:
++      type: object
++      required:
++        - results
++        - hasMore
++      properties:
++        results:
++          type: array
++          items:
++            $ref: "#/components/schemas/InformatieObject"
++        cursor:
++          type:
++            - string
++            - "null"
++        hasMore:
++          type: boolean
++        next:
++          type:
++            - string
++            - "null"
++          format: uri
++    AanwezigeDeelnemerPage:
++      type: object
++      required:
++        - results
++        - hasMore
++      properties:
++        results:
++          type: array
++          items:
++            $ref: "#/components/schemas/AanwezigeDeelnemer"
++        cursor:
++          type:
++            - string
++            - "null"
++        hasMore:
++          type: boolean
++        next:
++          type:
++            - string
++            - "null"
++          format: uri
++    StemmingPage:
++      type: object
++      required:
++        - results
++        - hasMore
++      properties:
++        results:
++          type: array
++          items:
++            $ref: "#/components/schemas/Stemming"
++        cursor:
++          type:
++            - string
++            - "null"
++        hasMore:
++          type: boolean
++        next:
++          type:
++            - string
++            - "null"
++          format: uri
++    StemPage:
++      type: object
++      required:
++        - results
++        - hasMore
++      properties:
++        results:
++          type: array
++          items:
++            $ref: "#/components/schemas/Stem"
++        cursor:
++          type:
++            - string
++            - "null"
++        hasMore:
++          type: boolean
++        next:
++          type:
++            - string
++            - "null"
++          format: uri
++    StemresultaatPerFractiePage:
++      type: object
++      required:
++        - results
++        - hasMore
++      properties:
++        results:
++          type: array
++          items:
++            $ref: "#/components/schemas/StemresultaatPerFractie"
++        cursor:
++          type:
++            - string
++            - "null"
++        hasMore:
++          type: boolean
++        next:
++          type:
++            - string
++            - "null"
++          format: uri
++    BesluitPage:
++      type: object
++      required:
++        - results
++        - hasMore
++      properties:
++        results:
++          type: array
++          items:
++            $ref: "#/components/schemas/Besluit"
++        cursor:
++          type:
++            - string
++            - "null"
++        hasMore:
++          type: boolean
++        next:
++          type:
++            - string
++            - "null"
++          format: uri
++    MediabronPage:
++      type: object
++      required:
++        - results
++        - hasMore
++      properties:
++        results:
++          type: array
++          items:
++            $ref: "#/components/schemas/Mediabron"
++        cursor:
++          type:
++            - string
++            - "null"
++        hasMore:
++          type: boolean
++        next:
++          type:
++            - string
++            - "null"
++          format: uri
++    SpreekfragmentPage:
++      type: object
++      required:
++        - results
++        - hasMore
++      properties:
++        results:
++          type: array
++          items:
++            $ref: "#/components/schemas/Spreekfragment"
++        cursor:
++          type:
++            - string
++            - "null"
++        hasMore:
++          type: boolean
++        next:
++          type:
++            - string
++            - "null"
++          format: uri
++    NatuurlijkPersoonPage:
++      type: object
++      required:
++        - results
++        - hasMore
++      properties:
++        results:
++          type: array
++          items:
++            $ref: "#/components/schemas/NatuurlijkPersoon"
++        cursor:
++          type:
++            - string
++            - "null"
++        hasMore:
++          type: boolean
++        next:
++          type:
++            - string
++            - "null"
++          format: uri
++    FractiePage:
++      type: object
++      required:
++        - results
++        - hasMore
++      properties:
++        results:
++          type: array
++          items:
++            $ref: "#/components/schemas/Fractie"
++        cursor:
++          type:
++            - string
++            - "null"
++        hasMore:
++          type: boolean
++        next:
++          type:
++            - string
++            - "null"
++          format: uri
++    FractieLidmaatschapPage:
++      type: object
++      required:
++        - results
++        - hasMore
++      properties:
++        results:
++          type: array
++          items:
++            $ref: "#/components/schemas/FractieLidmaatschap"
++        cursor:
++          type:
++            - string
++            - "null"
++        hasMore:
++          type: boolean
++        next:
++          type:
++            - string
++            - "null"
++          format: uri
++    DagelijksBestuurPage:
++      type: object
++      required:
++        - results
++        - hasMore
++      properties:
++        results:
++          type: array
++          items:
++            $ref: "#/components/schemas/DagelijksBestuur"
++        cursor:
++          type:
++            - string
++            - "null"
++        hasMore:
++          type: boolean
++        next:
++          type:
++            - string
++            - "null"
++          format: uri
++    DagelijksBestuurLidmaatschapPage:
++      type: object
++      required:
++        - results
++        - hasMore
++      properties:
++        results:
++          type: array
++          items:
++            $ref: "#/components/schemas/DagelijksBestuurLidmaatschap"
++        cursor:
++          type:
++            - string
++            - "null"
++        hasMore:
++          type: boolean
++        next:
++          type:
++            - string
++            - "null"
++          format: uri
++    IndienerPage:
++      type: object
++      required:
++        - results
++        - hasMore
++      properties:
++        results:
++          type: array
++          items:
++            $ref: "#/components/schemas/Indiener"
++        cursor:
++          type:
++            - string
++            - "null"
++        hasMore:
++          type: boolean
++        next:
++          type:
++            - string
++            - "null"
++          format: uri
++    OrganisatorischeEenheidPage:
++      type: object
++      required:
++        - results
++        - hasMore
++      properties:
++        results:
++          type: array
++          items:
++            $ref: "#/components/schemas/OrganisatorischeEenheid"
++        cursor:
++          type:
++            - string
++            - "null"
++        hasMore:
++          type: boolean
++        next:
++          type:
++            - string
++            - "null"
++          format: uri
++    VerwijzingNaarResource:
++      type: object
++      description: |
++        Verwijzing naar een andere resource, primair via `bronidentificatie`.
++        `organisatiecode` alleen invullen bij een verwijzing naar een andere
++        organisatie; anders geldt die van de verwijzende resource.
++      required:
++        - bronidentificatie
++      properties:
++        bronidentificatie:
++          type: string
++          minLength: 1
++          description: "De sleutel van de doelresource bij het bestuursorgaan zelf."
++          example: "vg-2026-0412"
++        organisatiecode:
++          $ref: "#/components/schemas/Organisatiecode"
++        url:
++          type: string
++          format: uri
++          readOnly: true
++          description: "Waar de doelresource te vinden is: de URL van het Resources-endpoint van de doelresource, bij de organisatie van die resource. Een adres, geen identiteit."
++    Gemeente:
++      type: object
++      required:
++        - gemeente
++        - naam
++      properties:
++        gemeente:
++          type: string
++          title: Gemeente
++          description: 'De code van de gemeente volgens TOOI. Bijvoorbeeld "gm0363" voor gemeente Amsterdam.'
++          example: gm0363
++        naam:
++          type: string
++          description: "De naam van de organisatie."
++          example: "Gemeente Amsterdam"
++    Provincie:
++      type: object
++      required:
++        - provincie
++        - naam
++      properties:
++        provincie:
++          type: string
++          title: Provincie
++          description: 'De code van de provincie volgens TOOI. Bijvoorbeeld "pv27" voor provincie Noord-Holland.'
++          example: pv27
++        naam:
++          type: string
++          description: "De naam van de organisatie."
++          example: "Provincie Noord-Holland"
++    Waterschap:
++      type: object
++      required:
++        - waterschap
++        - naam
++      properties:
++        waterschap:
++          type: string
++          title: Waterschap
++          description: 'De code van het waterschap volgens TOOI. Bijvoorbeeld "ws0654" voor het waterschap Aa en Maas.'
++          example: ws0654
++        naam:
++          type: string
++          description: "De naam van de organisatie."
++          example: "Waterschap Aa en Maas"
++    Organisatie:
++      description: |
++        Ongewijzigd overgenomen uit 0.0.1. Merk op dat deze `oneOf` geen
++        discriminator heeft en dat `resource.organisatiecode` dezelfde informatie
++        compacter uitdrukt; zie de open punten in readme.md.
++      oneOf:
++        - $ref: "#/components/schemas/Gemeente"
++        - $ref: "#/components/schemas/Provincie"
++        - $ref: "#/components/schemas/Waterschap"
++    Gremium:
++      type: object
++      description: "De referentielijst met alle gremia in een organisatie, inclusief de commissies."
++      required:
++        - gremiumidentificatie
++        - gremiumnaam
++      properties:
++        gremiumidentificatie:
++          type: string
++          title: "Gremiumidentificatie"
++          description: "De identificatie van een gremium."
++          minLength: 1
++        gremiumnaam:
++          type: string
++          title: "Gremiumnaam"
++          description: "De naam van het gremium. Hier horen ook de (raads- en staten)commissies bij."
++          minLength: 1
++    Informatieobjecttype:
++      type: string
++      description: "Het type van het informatieobject, gebruikt om zoekresultaten te filteren en gebruikers snel inzicht te geven in de aard van het document."
++    VergaderingStatus:
++      type: string
++      description: "Mogelijke status van een vergadering."
++    VergaderingsType:
++      type: string
++      description: "De mogelijke typen van een vergadering."
++    GerelateerdInformatieobject:
++      type:
++        - object
++        - "null"
++      title: Gerelateerd informatieobject
++      description: "Relevant ander informatieobject dat gerelateerd is aan dit informatieobject."
++      required:
++        - informatieobject
++        - rol
++      properties:
++        informatieobject:
++          allOf:
++            - $ref: "#/components/schemas/VerwijzingNaarResource"
++            - description: "Het gerelateerde informatieobject."
++        rol:
++          type: string
++          title: Rol
++          description: "Het type van de relatie, bijvoorbeeld bijlage_van: https://identifier.overheid.nl/tooi/def/thes/kern/c_4d1ea9ba"
++    Vergadering:
++      type: object
++      description: |
++        Een bijeenkomst van meerdere mensen die met elkaar spreken en/of
++        afspraken maken over onderwerpen die op de agenda staan.
++
++        Eén schema in plaats van het paar `Vergadering`/`VergaderingZonderPid`
++        uit 0.0.1: er is geen centraal toegekende PID meer, dus geen tweede
++        variant nodig.
++      required:
++        - bronidentificatie
++        - organisatie
++        - dossiertype
++        - naam
++      properties:
++        bronidentificatie:
++          type: string
++          minLength: 1
++          description: "De sleutel van deze vergadering bij het bestuursorgaan zelf. Samen met de organisatiecode de identiteit van de resource."
++          example: "vg-2026-0412"
++        url:
++          type: string
++          format: uri
++          readOnly: true
++          description: "Waar deze vergadering bij de bronhouder te vinden is. De URL van het bijbehorende Resources-endpoint (`GET /organisaties/{organisatiecode}/…/{bronidentificatie}`), dat dezelfde representatie teruggeeft. Een adres, geen identiteit."
++          example: "https://ris.gemeente-voorbeeld.nl/ori/v1/organisaties/gm0363/vergaderingen/vg-2026-0412"
++        dossiertype:
++          type: string
++          const: vergadering
++          title: Dossiertype
++          description: "Het type dossier; hier altijd `vergadering`. Dient tevens als discriminator van `data`."
++          example: "vergadering"
++        webpaginalink:
++          type: string
++          format: uri
++          title: Webpagina link
++          description: "De URL naar de webpagina waar de vergadering voor mensen is terug te vinden."
++          example: "https://example.com/mijn-pagina.html"
++        organisatie:
++          $ref: "#/components/schemas/Organisatie"
++        naam:
++          type: string
++          title: "Naam"
++          description: "De naam van de vergadering."
++          example: "Raadsvergadering"
++        gewijzigdop:
++          type: string
++          format: date-time
++          description: "Tijdstip van de laatste wijziging bij de bron, als de bron dat bijhoudt. Informatief."
++          example: "2026-03-12T09:58:00Z"
++        aanvang:
++          type: string
++          title: "Aanvang vergadering"
++          description: "De datum en tijd waarop de vergadering is gestart. Komt zeker voor als `einde` is ingevuld."
++          format: date-time
++          example: "2017-02-10T18:25:00Z"
++        einde:
++          type: string
++          title: "Einde"
++          description: "De datum en tijd waarop de vergadering is geëindigd."
++          format: date-time
++          example: "2017-02-10T21:12:00Z"
++        hoofdvergadering:
++          allOf:
++            - $ref: "#/components/schemas/VerwijzingNaarResource"
++            - description: "Verwijzing naar de hoofdvergadering waarvan deze vergadering een deelvergadering is."
++        georganiseerddoorgremium:
++          allOf:
++            - $ref: "#/components/schemas/Gremium"
++            - title: "georganiseerddoorgremium"
++              description: "Het gremium dat de vergadering organiseert."
++        geplandeaanvang:
++          type: string
++          title: "Geplande aanvang"
++          description: "De geplande datum en tijd waarop de vergadering start."
++          format: date-time
++          example: "2017-02-09T18:25:00Z"
++        geplandeeinde:
++          type: string
++          title: "Geplande einde"
++          description: "De geplande datum en tijd waarop de vergadering eindigt."
++          format: date-time
++          example: "2017-02-09T21:25:00Z"
++        geplandedatum:
++          type: string
++          title: "Geplande vergaderdatum"
++          description: "De geplande datum van de vergadering."
++          format: date
++          example: "2017-02-09"
++        vergaderdatum:
++          type: string
++          title: "Vergaderdatum"
++          description: "De datum van de vergadering."
++          format: date
++          example: "2017-02-10"
++        locatie:
++          type: string
++          title: "Locatie"
++          description: "Omschrijving van de locatie waar de vergadering wordt gehouden."
++          example: "Raadszaal, Stadskantoor, Overtoom 2"
++        vergaderstatus:
++          $ref: "#/components/schemas/VergaderingStatus"
++        vergaderingstype:
++          $ref: "#/components/schemas/VergaderingsType"
++        vergadertoelichting:
++          type: string
++          title: "Vergadertoelichting"
++          description: "De toelichting of nadere omschrijving van de vergadering."
++          example: "Regulier geplande raadsvergadering van mei"
++        deelvergaderingen:
++          type: array
++          title: Deelvergaderingen
++          description: "Verwijzingen naar de deelvergaderingen van deze vergadering."
++          items:
++            $ref: "#/components/schemas/VerwijzingNaarResource"
++          uniqueItems: true
++        agendapunten:
++          type: array
++          title: Agendapunten
++          description: "Verwijzingen naar de agendapunten van deze vergadering."
++          items:
++            $ref: "#/components/schemas/VerwijzingNaarResource"
++          uniqueItems: true
++    RolNaam:
++      type: "string"
++      description: "duiding van de rollen van een natuurlijke persoon tijdens een\
++        \ vergadering<body><ul><li>`voorzitter` - Voorzitter de voorzitter zit de\
++        \ vergadering voor</li><li>`vice_voorzitter` - Vice voorzitter de vice-voorzitter\
++        \ van de vergadering</li><li>`raadslid` - Raadslid Een raadslid is een gekozen\
++        \ volksvertegenwoordiger binnen een gemeente. Alle raadsleden van één gemeente\
++        \ vormen samen de gemeenteraad van de betreffende gemeente.</li><li>`inspreker`\
++        \ - Inspreker Een inspreker is een belanghebbende of betrokkene die wil inspreken\
++        \ bij een agendapunt</li><li>`overig` - Overig </li><li>`portefeuillehouder`\
++        \ - Portefeuillehouder de houder van een bepaalde portefeuille.</li><li>`statenlid`\
++        \ - Statenlid Een statenlid is een gekozen volksvertegenwoordiger binnen een\
++        \ provincie. Alle statenleden van één provincie vormen samen de Provinciale\
++        \ Staten van de betreffende provincie.</li><li>`dagelijks_bestuurslid` - Dagelijks\
++        \ bestuurslid Waterschappen</li><li>`algemeen_bestuurslid` - Algemeen bestuurslid\
++        \ Waterschappen</li><li>`griffier` - Griffier van de vergadering</li></ul></body>"
++      enum:
++      - "voorzitter"
++      - "vice_voorzitter"
++      - "raadslid"
++      - "inspreker"
++      - "overig"
++      - "portefeuillehouder"
++      - "statenlid"
++      - "dagelijks_bestuurslid"
++      - "algemeen_bestuurslid"
++      - "griffier"    
++    Agendapunt:
++      type: object
++      description: |
++        Een onderdeel van de agenda dat als één geheel wordt behandeld. Een
++        agendapunt kan onderverdeeld zijn in subagendapunten.
++      required:
++        - bronidentificatie
++        - organisatie
++        - dossiertype
++        - agendapuntnaam
++        - vergadering
++      properties:
++        bronidentificatie:
++          type: string
++          minLength: 1
++          description: "De sleutel van dit agendapunt bij het bestuursorgaan zelf."
++          example: "ap-2026-0412-03"
++        url:
++          type: string
++          format: uri
++          readOnly: true
++          description: "Waar dit agendapunt bij de bronhouder te vinden is. De URL van het bijbehorende Resources-endpoint (`GET /organisaties/{organisatiecode}/…/{bronidentificatie}`), dat dezelfde representatie teruggeeft. Een adres, geen identiteit."
++        dossiertype:
++          type: string
++          const: agendapunt
++          title: Dossiertype
++          description: "Het type dossier; hier altijd `agendapunt`. Dient tevens als discriminator van `data`."
++          example: "agendapunt"
++        webpaginalink:
++          type: string
++          format: uri
++          title: Webpagina link
++          description: "De URL naar de webpagina waar het agendapunt voor mensen is terug te vinden."
++          example: "https://example.com/mijn-pagina.html"
++        organisatie:
++          $ref: "#/components/schemas/Organisatie"
++        agendapuntnaam:
++          type: string
++          title: "Agendapunt naam"
++          description: "De weergave van het agendapunt op de agenda."
++        vergadering:
++          allOf:
++            - $ref: "#/components/schemas/VerwijzingNaarResource"
++            - description: "Verwijzing naar de vergadering waar dit agendapunt behandeld wordt."
++        hoofdagendapunt:
++          allOf:
++            - $ref: "#/components/schemas/VerwijzingNaarResource"
++            - description: "Verwijzing naar het hoofdagendapunt waarvan dit het subagendapunt is."
++        gewijzigdop:
++          type: string
++          format: date-time
++          description: "Tijdstip van de laatste wijziging bij de bron, als de bron dat bijhoudt. Informatief."
++        omschrijving:
++          type: string
++          title: "Agendapunt omschrijving"
++          description: "De omschrijving van het agendapunt."
++        volgnummer:
++          type: string
++          title: "Agendapuntvolgnummer"
++          description: "Het volgnummer van het agendapunt tijdens de vergadering: de letterlijke volgorde. Hoe het agendapunt wordt getoond staat in `agendapuntnaam`."
++        subagendapunten:
++          type: array
++          title: Subagendapunten
++          description: "Verwijzingen naar de subagendapunten."
++          items:
++            $ref: "#/components/schemas/VerwijzingNaarResource"
++          uniqueItems: true
++        tussenkop:
++          type: string
++          title: "Tussenkop"
++          description: "Eventuele andere sorteringsmechanismen om de agendapunten te rangschikken."
++        overig:
++          type: string
++          title: "Overig"
++          description: "Vrij veld, bijvoorbeeld voor een status of aanvullende informatie."
++        starttijd:
++          type: string
++          title: "Starttijd"
++          description: "De datum en tijd waarop de behandeling van het agendapunt is gestart."
++          format: date-time
++          example: "2017-02-10T18:25:00Z"
++        eindtijd:
++          type: string
++          title: "Eindtijd"
++          description: "De datum en tijd waarop de behandeling van het agendapunt is geëindigd. Komt voor als `starttijd` voorkomt."
++          format: date-time
++          example: "2017-02-10T18:25:00Z"
++        locatie:
++          type: string
++          title: "Locatie"
++          description: "Omschrijving van de locatie waar het agendapunt wordt behandeld."
++        geplandvolgnummer:
++          type: string
++          title: "Gepland volgnummer"
++          description: "Het geplande volgnummer van het agendapunt."
++        geplandestarttijd:
++          type: string
++          title: "Geplande starttijd"
++          description: "De geplande datum en tijd waarop de behandeling start."
++          format: date-time
++          example: "2017-02-10T18:25:00Z"
++        geplandeeindtijd:
++          type: string
++          title: "Geplande eindtijd"
++          description: "De geplande datum en tijd waarop de behandeling eindigt."
++          format: date-time
++          example: "2017-02-10T18:25:00Z"
++        indicatiehamerstuk:
++          type:
++            - boolean
++            - "null"
++          title: "Indicatie hamerstuk"
++          description: "Indicatie of het agendapunt als hamerstuk is behandeld."
++          example: true
++        indicatiebehandeld:
++          type:
++            - boolean
++            - "null"
++          title: "Indicatie behandeld"
++          description: "Indicatie of het agendapunt is behandeld tijdens de vergadering."
++        indicatiebesloten:
++          type:
++            - boolean
++            - "null"
++          title: "Indicatie besloten"
++          description: "Indicatie of een agendapunt besloten wordt behandeld."
++        mediafragmenten:
++          type: array
++          title: "Mediafragmenten"
++          description: |
++            Waar dit agendapunt in de opname(s) van de vergadering zit
++            (videotulen). Een agendapunt kan in meer opnames voorkomen, of in
++            één opname meerdere keren (na een schorsing).
++          items:
++            $ref: "#/components/schemas/Mediafragment"
++    InformatieObject:
+       type: object
+-      description: "Foutantwoord volgens RFC 9457 (`application/problem+json`), conform de API-strategie-extensies."
++      description: |
++        Een (document-)object dat tijdens een vergadering is besproken of
++        behandeld.
+       required:
+-        - status
+-        - title
++        - bronidentificatie
++        - dossiertype
++        - webpaginalink
++        - organisatie
++        - titel
++        - wooinformatiecategorie
++        - datumingediend
+       properties:
+-        type:
++        bronidentificatie:
++          type: string
++          minLength: 1
++          description: "De sleutel van dit informatieobject bij het bestuursorgaan zelf. Vervangt het dubbelzinnige `id` uit 0.0.1."
++          example: "doc-456"
++        url:
+           type: string
+           format: uri
+-          description: "URI die het fouttype identificeert."
+-          example: "https://ris.gemeente-voorbeeld.nl/problems/ongeldige-cursor"
+-        title:
++          readOnly: true
++          description: "Waar dit informatieobject bij de bronhouder te vinden is. De URL van het bijbehorende Resources-endpoint (`GET /organisaties/{organisatiecode}/…/{bronidentificatie}`), dat dezelfde representatie teruggeeft. Een adres, geen identiteit."
++        dossiertype:
+           type: string
+-          description: "Korte, mensleesbare samenvatting van het fouttype."
+-          example: "Ongeldige cursor"
+-        status:
+-          type: integer
+-          format: int32
+-          description: "De HTTP-statuscode."
+-          example: 400
+-        detail:
++          const: informatieobject
++          title: Dossiertype
++          description: "Het type dossier; hier altijd `informatieobject`. Toegevoegd ten opzichte van 0.0.1 om `data` van een discriminator te kunnen voorzien."
++          example: "informatieobject"
++        id:
+           type: string
+-          description: "Uitleg specifiek voor dit voorval."
+-          example: "De meegegeven cursor valt buiten de bewaarde historie; start opnieuw vanaf /snapshot."
+-        instance:
++          title: ID
++          deprecated: true
++          description: "Deprecated: gebruik `bronidentificatie`."
++        webpaginalink:
+           type: string
+           format: uri
+-          description: "URI van dit specifieke voorval."
+-        invalidParams:
+-          type: array
+-          description: "Per veld of parameter wat er ontbreekt of niet klopt."
+-          items:
+-            type: object
+-            required:
+-              - name
+-              - reason
+-            properties:
+-              name:
+-                type: string
+-                example: "limit"
+-              reason:
+-                type: string
+-                example: "Moet tussen 1 en 1000 liggen."
+-    Servicedocument:
+-      type: object
+-      description: "Beschrijft wat deze feed aanbiedt, zodat een afnemer zich kan aansluiten zonder buitenboord-documentatie."
+-      required:
+-        - rol
+-        - organisaties
+-        - resourceTypes
+-        - feedUrl
+-        - snapshotUrl
+-      properties:
+-        rol:
++          title: Webpagina link
++          description: "De URL naar de webpagina waar dit document voor mensen is terug te vinden."
++          example: "https://example.com/mijn-pagina.html"
++        bestandsurl:
+           type: string
+-          enum:
+-            - bronhouder
+-            - aggregator
++          format: uri
+           description: |
+-            Publiceert deze feed de eigen raadsinformatie van de organisatie(s),
+-            of bundelt hij feeds van anderen? Beide zijn geldig en gebruiken
+-            hetzelfde contract; een afnemer die de kortste weg naar de bron wil,
+-            kan hierop kiezen.
+-          example: "bronhouder"
+-        organisaties:
++            Stabiele, directe URL naar het bestand zelf. Nodig voor afnemers die
++            documenten moeten indexeren; zonder deze URL blijft alleen het
++            scrapen van `webpaginalink` over.
++          example: "https://ris.gemeente-voorbeeld.nl/documenten/doc-456.pdf"
++        formaat:
++          type: string
++          title: Formaat
++          description: "Het mediatype van de inhoud, bijvoorbeeld `application/pdf`."
++          example: "application/pdf"
++        omvang:
++          type: integer
++          description: "De grootte van het bestand in bytes."
++          example: 482913
++        checksum:
++          type: string
++          pattern: "^sha256:[0-9a-f]{64}$"
++          description: "Checksum over het bestand, zodat een afnemer kan zien of zijn kopie nog actueel is zonder hem opnieuw te downloaden."
++          example: "sha256:1b7d4a5c6e8f0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f607182c3"
++        organisatie:
++          $ref: "#/components/schemas/Organisatie"
++        titel:
++          type: string
++          title: "Titel"
++          description: "De titel van het informatieobject."
++        wooinformatiecategorie:
++          type: string
++          title: Woo informatiecategorie
++          description: "De code van de informatiecategorie volgens TOOI, bijvoorbeeld `c_db4862c3` voor 'vergaderstuk decentrale overheid'."
++          example: "c_db4862c3"
++        datumingediend:
++          type: string
++          title: "Datum ingediend"
++          description: "De datum waarop het informatieobject als vergaderstuk is ingediend."
++          format: date
++          example: "2017-02-09"
++        gewijzigdop:
++          type: string
++          format: date-time
++          description: "Tijdstip van de laatste wijziging bij de bron, als de bron dat bijhoudt. Informatief."
++        auteur:
++          type: string
++          title: "Auteur"
++          description: "De naam van de auteur van het document."
++        bronorganisatie:
++          type: string
++          title: "Bronorganisatie"
++          description: "De organisatie die verantwoordelijk is voor de inhoud van een document. Kan met een TOOI-URI worden aangeduid, maar het kan ook een niet-publieke organisatie betreffen."
++        creatiedatum:
++          type: string
++          title: "Creatiedatum"
++          description: "Moment waarop het document is gemaakt."
++        informatieobjecttype:
++          $ref: "#/components/schemas/Informatieobjecttype"
++        omschrijving:
++          type: string
++          title: "Omschrijving"
++          description: "De omschrijving van het informatieobject."
++        taal:
++          type: string
++          title: "Taal"
++          description: "De taal van het informatieobject, bij voorkeur volgens ISO 639-2/B."
++        vergaderingen:
+           type: array
+-          description: "De organisaties waarvan deze feed wijzigingen publiceert."
+-          minItems: 1
++          description: "Verwijzingen naar de vergaderingen die dit informatieobject als bijlage hebben."
+           items:
+-            type: object
+-            required:
+-              - organisatiecode
+-              - naam
+-            properties:
+-              organisatiecode:
+-                $ref: "#/components/schemas/Organisatiecode"
+-              naam:
+-                type: string
+-                example: "Gemeente Amsterdam"
+-              laatstBijgewerkt:
+-                type: string
+-                format: date-time
+-                description: |
+-                  Tot welk moment deze feed voor deze organisatie bij is. Voor
+-                  een bronhouder is dat vrijwel altijd nu; een aggregator maakt
+-                  hiermee zichtbaar dat hij achterloopt of een bron tijdelijk
+-                  niet kan bereiken. Voorkomt dat een afnemer een achterstand
+-                  aanziet voor "er is niets gebeurd".
+-                example: "2026-03-26T10:12:00Z"
+-              herkomst:
+-                type: string
+-                format: uri
+-                description: "Alleen bij `rol: aggregator`: uit welke feed de gegevens van deze organisatie komen. Ontbreekt zolang een aggregator een andere route gebruikt, bijvoorbeeld een leveranciers-API die nog geen feed aanbiedt."
+-                example: "https://ris.gemeente-voorbeeld.nl/ori/v1/feed"
+-        resourceTypes:
++            $ref: "#/components/schemas/VerwijzingNaarResource"
++          uniqueItems: true
++        agendapunten:
+           type: array
+-          description: "De resourcetypes die in deze feed voorkomen."
++          title: "Agendapunten"
++          description: "Verwijzingen naar de agendapunten die dit informatieobject als bijlage hebben."
+           items:
+-            $ref: "#/components/schemas/ResourceType"
+-        feedUrl:
++            $ref: "#/components/schemas/VerwijzingNaarResource"
++          uniqueItems: true
++        gerelateerdinformatieobject:
++          $ref: "#/components/schemas/GerelateerdInformatieobject"
++        motietype:
++          $ref: "#/components/schemas/MotieType"
++        vraagtype:
++          $ref: "#/components/schemas/VraagType"
++        portefeuillehouder:
+           type: string
+-          format: uri
+-          example: "https://ris.gemeente-voorbeeld.nl/ori/v1/feed"
+-        snapshotUrl:
++          description: "De naam van de portefeuillehouder van een voorstel."
++        toelichting:
+           type: string
+-          format: uri
+-          example: "https://ris.gemeente-voorbeeld.nl/ori/v1/snapshot"
+-        streamUrl:
++          description: "Toelichting, bijvoorbeeld op een amendement."
++        versie:
++          type: string
++          description: "De versie van het document, als de bron versies bijhoudt."
++        vertrouwelijkheidsaanduiding:
++          type: string
++          description: "De vertrouwelijkheid van het document. In een open feed vrijwel altijd `openbaar`."
++        genotuleerdevergadering:
++          allOf:
++            - $ref: "#/components/schemas/VerwijzingNaarResource"
++            - description: "Als dit informatieobject de notulen of besluitenlijst is: de vergadering waarvan."
++        zaken:
++          type: array
++          description: "Zaken in het zaaksysteem van de organisatie waar dit informatieobject bij hoort."
++          items:
++            $ref: "#/components/schemas/Zaak"
++    AanwezigeDeelnemer:
++      type: object
++      description: |
++        Een natuurlijk persoon die deelneemt aan een vergadering, in een bepaalde rol.
++        De stem van een raadslid verwijst hiernaar.
++      required:
++        - bronidentificatie
++        - organisatie
++        - dossiertype
++        - natuurlijkpersoon
++        - vergadering
++      properties:
++        bronidentificatie:
++          type: string
++          minLength: 1
++          description: "De sleutel van deze deelname bij de bronhouder. Samen met de organisatiecode de identiteit van de resource."
++          example: "ad-2026-0412-17"
++        url:
+           type: string
+           format: uri
+-          description: "Aanwezig als deze feed ook een SSE-stream aanbiedt."
+-        historieVanaf:
++          readOnly: true
++          description: "Waar deze resource bij de bronhouder te vinden is: de URL van zijn Resources-endpoint."
++        dossiertype:
+           type: string
+-          format: date
+-          description: "Vanaf welke datum de feedhistorie teruggaat. Ouder materiaal is alleen via de snapshot te krijgen."
+-          example: "2010-01-01"
+-        retentie:
++          const: aanwezigedeelnemer
++          title: Dossiertype
++          description: "Het type dossier; hier altijd `aanwezigedeelnemer`. Dient tevens als discriminator van `data`."
++          example: "aanwezigedeelnemer"
++        organisatie:
++          $ref: "#/components/schemas/Organisatie"
++        gewijzigdop:
++          type: string
++          format: date-time
++          description: "Tijdstip van de laatste wijziging bij de bron, als de bron dat bijhoudt. Informatief."
++        natuurlijkpersoon:
++          allOf:
++            - $ref: "#/components/schemas/VerwijzingNaarResource"
++            - description: "De natuurlijk persoon die deelneemt."
++        vergadering:
++          allOf:
++            - $ref: "#/components/schemas/VerwijzingNaarResource"
++            - description: "De vergadering waaraan wordt deelgenomen."
++        fractie:
++          allOf:
++            - $ref: "#/components/schemas/VerwijzingNaarResource"
++            - description: "De fractie waarvoor de deelnemer in deze vergadering zit, als dat van toepassing is."
++        rolnaam:
++          $ref: "#/components/schemas/RolNaam"
++        aanvangaanwezigheid:
+           type: string
+-          description: "Hoe lang feedrecords bewaard blijven; `permanent` als er niets wordt opgeruimd. Een afnemer die langer wegblijft, herstart via de snapshot."
+-          example: "permanent"
+-        contact:
++          format: date-time
++          description: "Het tijdstip waarop de deelnemer aanwezig was."
++        eindeaanwezigheid:
+           type: string
+-          format: uri
+-          description: "Waar een afnemer terecht kan bij problemen."
+-          example: "mailto:opendata@gemeente-voorbeeld.nl"
+-        licentie:
++          format: date-time
++          description: "Het tijdstip waarop de deelnemer vertrok."
++        deelnemerspositie:
+           type: string
+-          format: uri
+-          description: "De licentie waaronder de gegevens worden gepubliceerd."
+-          example: "https://creativecommons.org/publicdomain/zero/1.0/deed.nl"
+-    Organisatiecode:
+-      type: string
+-      pattern: "^(gm[0-9]{4}|pv[0-9]{2}|ws[0-9]{4})$"
+-      description: "De code van de organisatie volgens TOOI, in kleine letters. Bijvoorbeeld `gm0363` (Amsterdam), `pv27` (Noord-Holland), `ws0654` (Aa en Maas)."
+-      example: "gm0363"
+-    ResourceType:
+-      type: string
+-      enum:
+-        - Vergadering
+-        - Agendapunt
+-        - Informatieobject
+-        - AanwezigeDeelnemer
+-      description: "Het type resource."
+-      example: "Agendapunt"
+-    ResourceSleutel:
++          description: "De plek in de zaal, bijvoorbeeld een stoel of console. Van belang voor de audio- en videoverslaglegging."
++        vertegenwoordigdeorganisatie:
++          type: string
++          description: "De naam van de organisatie die de deelnemer vertegenwoordigt, bijvoorbeeld bij een inspreker."
++    Stemming:
+       type: object
+       description: |
+-        De identiteit van een resource: landelijk uniek, en houdbaar als een
+-        organisatie van leverancier wisselt of een feed van domein verhuist.
++        Een moment waarop over een agendapunt of een besluitvormingsstuk (voorstel,
++        motie, amendement) wordt gestemd. De uitslag staat hier; de stemmen per
++        deelnemer zijn aparte `Stem`-resources die naar deze stemming verwijzen.
++
++        Een stemming met alleen aantallen, zonder stemmen per deelnemer, is
++        geldig. Dat komt voor bij bronnen die stemmen niet herleidbaar publiceren.
+       required:
+-        - organisatiecode
+         - bronidentificatie
++        - organisatie
++        - dossiertype
++        - agendapunt
+       properties:
+-        organisatiecode:
+-          $ref: "#/components/schemas/Organisatiecode"
+         bronidentificatie:
+           type: string
+           minLength: 1
+-          description: "De sleutel van dit object bij het bestuursorgaan zelf (het ID in het raadsinformatiesysteem)."
+-          example: "vg-2026-0412"
+-    Operatie:
+-      type: string
+-      enum:
+-        - upsert
+-        - delete
+-        - redact
+-      description: |
+-        - `upsert`: volledige toestand van de resource (replace-semantiek).
+-        - `delete`: de resource is niet langer openbaar of bestond niet.
+-        - `redact`: als `delete`, plus: eerdere inhoud over deze resource is uit
+-          de feedhistorie verwijderd.
+-      example: "upsert"
+-    VerwijderReden:
+-      type: string
+-      enum:
+-        - ingetrokken
+-        - correctie
+-        - niet_langer_openbaar
+-        - persoonsgegevens
+-        - overig
+-      description: |
+-        - `ingetrokken`: het bestuursorgaan heeft het object ingetrokken.
+-        - `correctie`: onjuist of dubbel gepubliceerd.
+-        - `niet_langer_openbaar`: valt onder een uitzonderingsgrond van de Woo.
+-        - `persoonsgegevens`: moet worden verwijderd omdat er persoonsgegevens
+-          onrechtmatig openbaar zijn gemaakt. Leidt doorgaans tot `redact`.
+-        - `overig`: alleen met een toelichting in `toelichting`.
+-
+-        Een TOOI-waardelijst is hier te verkiezen boven een enum in de OAS; zie
+-        readme.md.
+-      example: "ingetrokken"
+-    FeedRecord:
+-      type: object
+-      description: |
+-        Één wijziging in de feed. Compact van opzet: metadata en verwijzingen,
+-        niet de inhoud van bijlagen. Het bestand zelf staat achter
+-        `data.bestandsurl`.
+-      required:
+-        - sequenceNumber
+-        - op
+-        - resourceType
+-        - resource
+-        - storedAt
+-      properties:
+-        sequenceNumber:
+-          type: integer
+-          minimum: 1
+-          description: "Door de bronhouder toegekend, per feed monotoon oplopend. De ordeningssleutel van de feed."
+-          example: 42
+-        op:
+-          $ref: "#/components/schemas/Operatie"
+-        resourceType:
+-          $ref: "#/components/schemas/ResourceType"
+-        resource:
+-          $ref: "#/components/schemas/ResourceSleutel"
+-        contentHash:
++          description: "De sleutel van deze stemming bij de bronhouder. Samen met de organisatiecode de identiteit van de resource."
++          example: "st-2026-0412-03-1"
++        url:
+           type: string
+-          pattern: "^sha256:[0-9a-f]{64}$"
+-          description: |
+-            Hash over de inhoud van `data`. Leg geen nieuw record vast wanneer de
+-            hash gelijk is aan de vorige toestand van dezelfde resource, zodat
+-            een herindexatie geen storm van no-op-records oplevert. Aanwezig bij
+-            `op: upsert`.
+-          example: "sha256:9f2c1e0b7d4a5c6e8f0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60"
+-        storedAt:
++          format: uri
++          readOnly: true
++          description: "Waar deze resource bij de bronhouder te vinden is: de URL van zijn Resources-endpoint."
++        dossiertype:
+           type: string
+-          format: date-time
+-          description: "Tijdstip waarop de bronhouder deze wijziging in de feed heeft vastgelegd."
+-          example: "2026-03-12T10:00:05Z"
+-        gewijzigdOp:
++          const: stemming
++          title: Dossiertype
++          description: "Het type dossier; hier altijd `stemming`. Dient tevens als discriminator van `data`."
++          example: "stemming"
++        organisatie:
++          $ref: "#/components/schemas/Organisatie"
++        gewijzigdop:
+           type: string
+           format: date-time
+-          description: "Tijdstip van de wijziging in het bronsysteem, als dat wordt bijgehouden. Informatief: niet monotoon, dus niet geschikt om op te synchroniseren."
+-          example: "2026-03-12T10:00:00Z"
+-        herkomst:
+-          type: object
+-          description: |
+-            Alleen door een aggregator gevuld: uit welke feed dit record komt.
+-            Maakt de keten traceerbaar en laat een afnemer zien of twee
+-            aggregatoren dezelfde bron doorgeven. Een bronhouder laat dit weg.
+-          required:
+-            - feedUrl
+-          properties:
+-            feedUrl:
+-              type: string
+-              format: uri
+-              description: "De feed waaruit dit record is overgenomen."
+-              example: "https://ris.gemeente-voorbeeld.nl/ori/v1/feed"
+-            sequenceNumber:
+-              type: integer
+-              description: "Het `sequenceNumber` dat dit record in die feed had. Geldt alleen daar: gebruik voor deze feed het `sequenceNumber` hierboven."
+-              example: 42
+-        data:
+-          description: |
+-            De volledige toestand van de resource. Aanwezig bij `op: upsert`.
+-
+-            `data` is dezelfde representatie die de resource-endpoints
+-            teruggeven, en bevat dus zelf ook `bronidentificatie` en `url`.
+-            Dat is bewust: een resource die los wordt opgevraagd, heeft geen
+-            feedrecord om zich heen. `data.bronidentificatie` en de
+-            organisatiecode van `data.organisatie` zijn gelijk aan
+-            `resource.bronidentificatie` en `resource.organisatiecode`. Het
+-            adres van de resource staat in `data.url`; het feedrecord herhaalt
+-            het niet.
+-          oneOf:
+-            - $ref: "#/components/schemas/Vergadering"
+-            - $ref: "#/components/schemas/Agendapunt"
+-            - $ref: "#/components/schemas/InformatieObject"
+-            - $ref: "#/components/schemas/AanwezigeDeelnemer"
+-          discriminator:
+-            propertyName: dossiertype
+-            mapping:
+-              vergadering: "#/components/schemas/Vergadering"
+-              agendapunt: "#/components/schemas/Agendapunt"
+-              informatieobject: "#/components/schemas/InformatieObject"
+-              aanwezigeDeelnemer: "#/components/schemas/AanwezigeDeelnemer"
+-        verwijderreden:
++          description: "Tijdstip van de laatste wijziging bij de bron, als de bron dat bijhoudt. Informatief."
++        agendapunt:
+           allOf:
+-            - $ref: "#/components/schemas/VerwijderReden"
+-            - description: "Aanwezig bij `op: delete` en `op: redact`."
+-        toelichting:
++            - $ref: "#/components/schemas/VerwijzingNaarResource"
++            - description: "Het agendapunt waarbij is gestemd."
++        informatieobject:
++          allOf:
++            - $ref: "#/components/schemas/VerwijzingNaarResource"
++            - description: "Het stuk waarover is gestemd, zoals een voorstel, motie of amendement."
++        besluit:
++          allOf:
++            - $ref: "#/components/schemas/VerwijzingNaarResource"
++            - description: "Het besluit waartoe de stemming heeft geleid."
++        titel:
+           type: string
+-          description: "Vrije toelichting, bijvoorbeeld bij `verwijderreden: overig`."
+-          example: "Document vervangen door een nieuwe versie."
+-        geredigeerdeSequenceNumbers:
+-          type: array
+-          description: |
+-            Alleen bij `op: redact`: de `sequenceNumber`s waarvan de inhoud uit de
+-            feedhistorie is verwijderd. Een afnemer die deze records eerder heeft
+-            opgehaald, verwijdert de betreffende gegevens ook uit zijn eigen
+-            kopie, caches en afgeleide producten. Dit zijn de enige toegestane
+-            gaten in de reeks.
+-          items:
+-            type: integer
+-          example: [17, 29]
+-    FeedPage:
+-      type: object
+-      description: "Eén pagina uit de feed."
+-      required:
+-        - records
+-        - cursor
+-        - head
+-        - hasMore
+-      properties:
+-        records:
+-          type: array
+-          description: "De records op deze pagina, oplopend op `sequenceNumber`. Leeg wanneer de afnemer bij is."
+-          items:
+-            $ref: "#/components/schemas/FeedRecord"
+-        cursor:
++          description: "De naam van de stemming zoals de bron die toont, bijvoorbeeld het motienummer en de titel."
++        tijdstip:
+           type: string
+-          description: "Positie ná de laatste record op deze pagina. Bewaar deze en geef hem mee bij de volgende aanroep."
+-          example: "c2VxOjEyMzQ1"
+-        head:
++          format: date-time
++          description: "Het moment van stemmen."
++        volgnummer:
+           type: integer
+-          description: "Het hoogste `sequenceNumber` in de feed op het moment van antwoorden. Het verschil met het laatste record is de achterstand."
+-          example: 120345
+-        hasMore:
++          description: "De volgorde van deze stemming binnen het agendapunt."
++        stemmingstype:
++          $ref: "#/components/schemas/StemmingsType"
++        resultaat:
++          $ref: "#/components/schemas/StemmingResultaat"
++        aantallen:
++          $ref: "#/components/schemas/Stemaantallen"
++        indicatiezonderstemming:
+           type: boolean
+-          description: "`false` betekent: je bent bij. Bewaar de cursor en poll later opnieuw."
+-          example: true
+-        next:
+-          type:
+-            - string
+-            - "null"
+-          format: uri
+-          description: "Volledige URL voor de volgende pagina, of `null` bij `hasMore: false`."
+-    SnapshotPage:
++          description: "Aangenomen zonder stemming (hamerslag of zonder hoofdelijke stemming). Er zijn dan geen stemmen."
++        resultaatstemmingoverpersonen:
++          type: string
++          description: "Het resultaat van een stemming over personen."
++        stemmingoverpersonen:
++          type: array
++          description: "Bij een stemming over personen: het aantal stemmen per kandidaat. De stemmen zelf zijn geheim."
++          items:
++            $ref: "#/components/schemas/StemmingOverPersonen"
++    Stem:
+       type: object
+-      description: "Eén pagina uit de huidige stand."
++      description: |
++        De keuze van één deelnemer in één stemming.
+       required:
+-        - records
+-        - feedCursor
+-        - hasMore
++        - bronidentificatie
++        - organisatie
++        - dossiertype
++        - stemming
++        - aanwezigedeelnemer
++        - keuze
+       properties:
+-        records:
+-          type: array
+-          description: "De laatste toestand per resource; altijd `op: upsert`."
+-          items:
+-            $ref: "#/components/schemas/FeedRecord"
+-        feedCursor:
++        bronidentificatie:
++          type: string
++          minLength: 1
++          description: "De sleutel van deze stem bij de bronhouder. Samen met de organisatiecode de identiteit van de resource."
++          example: "st-2026-0412-03-1-17"
++        url:
+           type: string
+-          description: |
+-            De cursor waarmee je na het doorlopen van deze snapshot verdergaat op
+-            `GET /feed`. Neem de waarde van de **eerste** pagina: die is
+-            vastgesteld vóórdat de snapshotrijen werden gelezen, zodat
+-            wijzigingen tijdens het doorlopen niet worden gemist. Hij wordt op
+-            elke pagina meegegeven om hervatten eenvoudig te houden.
+-          example: "c2VxOjEyMDAwMA"
+-        cursor:
+-          type:
+-            - string
+-            - "null"
+-          description: "Positie voor de volgende snapshotpagina, of `null` als dit de laatste is."
+-        hasMore:
+-          type: boolean
+-          example: true
+-        next:
+-          type:
+-            - string
+-            - "null"
+           format: uri
+-          description: "Volledige URL voor de volgende pagina."
+-    VergaderingPage:
++          readOnly: true
++          description: "Waar deze resource bij de bronhouder te vinden is: de URL van zijn Resources-endpoint."
++        dossiertype:
++          type: string
++          const: stem
++          title: Dossiertype
++          description: "Het type dossier; hier altijd `stem`. Dient tevens als discriminator van `data`."
++          example: "stem"
++        organisatie:
++          $ref: "#/components/schemas/Organisatie"
++        gewijzigdop:
++          type: string
++          format: date-time
++          description: "Tijdstip van de laatste wijziging bij de bron, als de bron dat bijhoudt. Informatief."
++        stemming:
++          allOf:
++            - $ref: "#/components/schemas/VerwijzingNaarResource"
++            - description: "De stemming waarin deze stem is uitgebracht."
++        aanwezigedeelnemer:
++          allOf:
++            - $ref: "#/components/schemas/VerwijzingNaarResource"
++            - description: "De deelnemer die deze stem uitbracht."
++        fractie:
++          allOf:
++            - $ref: "#/components/schemas/VerwijzingNaarResource"
++            - description: "De fractie van de stemmer op het moment van stemmen. Herhaald, zodat de uitslag per fractie niet afhangt van lidmaatschappen die later wijzigen."
++        keuze:
++          $ref: "#/components/schemas/StemKeuze"
++    StemresultaatPerFractie:
+       type: object
++      description: |
++        Hoe een fractie in een stemming heeft gestemd. Kan worden afgeleid uit de
++        stemmen, maar bronnen publiceren het vaak alleen zo.
+       required:
+-        - results
+-        - hasMore
++        - bronidentificatie
++        - organisatie
++        - dossiertype
++        - stemming
++        - fractie
+       properties:
+-        results:
+-          type: array
+-          items:
+-            $ref: "#/components/schemas/Vergadering"
+-        cursor:
+-          type:
+-            - string
+-            - "null"
+-        hasMore:
+-          type: boolean
+-        next:
+-          type:
+-            - string
+-            - "null"
++        bronidentificatie:
++          type: string
++          minLength: 1
++          description: "De sleutel van dit resultaat bij de bronhouder. Samen met de organisatiecode de identiteit van de resource."
++          example: "st-2026-0412-03-1-vvd"
++        url:
++          type: string
+           format: uri
+-    AgendapuntPage:
++          readOnly: true
++          description: "Waar deze resource bij de bronhouder te vinden is: de URL van zijn Resources-endpoint."
++        dossiertype:
++          type: string
++          const: stemresultaatperfractie
++          title: Dossiertype
++          description: "Het type dossier; hier altijd `stemresultaatperfractie`. Dient tevens als discriminator van `data`."
++          example: "stemresultaatperfractie"
++        organisatie:
++          $ref: "#/components/schemas/Organisatie"
++        gewijzigdop:
++          type: string
++          format: date-time
++          description: "Tijdstip van de laatste wijziging bij de bron, als de bron dat bijhoudt. Informatief."
++        stemming:
++          allOf:
++            - $ref: "#/components/schemas/VerwijzingNaarResource"
++            - description: "De stemming."
++        fractie:
++          allOf:
++            - $ref: "#/components/schemas/VerwijzingNaarResource"
++            - description: "De fractie."
++        resultaat:
++          $ref: "#/components/schemas/FractieStemResultaat"
++        aantallen:
++          $ref: "#/components/schemas/Stemaantallen"
++    Besluit:
+       type: object
++      description: |
++        Een na beraadslaging vastgestelde beslissing over een agendapunt of stuk.
+       required:
+-        - results
+-        - hasMore
++        - bronidentificatie
++        - organisatie
++        - dossiertype
++        - besluitresultaat
+       properties:
+-        results:
+-          type: array
+-          items:
+-            $ref: "#/components/schemas/Agendapunt"
+-        cursor:
+-          type:
+-            - string
+-            - "null"
+-        hasMore:
+-          type: boolean
+-        next:
+-          type:
+-            - string
+-            - "null"
++        bronidentificatie:
++          type: string
++          minLength: 1
++          description: "De sleutel van dit besluit bij de bronhouder. Samen met de organisatiecode de identiteit van de resource."
++          example: "bs-2026-0412-03"
++        url:
++          type: string
+           format: uri
+-    InformatieObjectPage:
++          readOnly: true
++          description: "Waar deze resource bij de bronhouder te vinden is: de URL van zijn Resources-endpoint."
++        dossiertype:
++          type: string
++          const: besluit
++          title: Dossiertype
++          description: "Het type dossier; hier altijd `besluit`. Dient tevens als discriminator van `data`."
++          example: "besluit"
++        organisatie:
++          $ref: "#/components/schemas/Organisatie"
++        gewijzigdop:
++          type: string
++          format: date-time
++          description: "Tijdstip van de laatste wijziging bij de bron, als de bron dat bijhoudt. Informatief."
++        agendapunt:
++          allOf:
++            - $ref: "#/components/schemas/VerwijzingNaarResource"
++            - description: "Het agendapunt waarover is besloten."
++        informatieobject:
++          allOf:
++            - $ref: "#/components/schemas/VerwijzingNaarResource"
++            - description: "Het stuk waarover is besloten."
++        besluitresultaat:
++          type: string
++          description: "Het resultaat van het besluit, zoals de bron het noemt. Bijvoorbeeld `aangenomen`, `verworpen`, `aangehouden`, `ingetrokken`."
++        besluittoelichting:
++          type: string
++          description: "Toelichting bij het besluit."
++        toezegging:
++          type: string
++          description: "Een toezegging die bij het besluit is gedaan."
++        besluitdatum:
++          type: string
++          format: date
++          description: "De datum van het besluit."
++    Mediabron:
+       type: object
++      description: |
++        Een audio- of video-opname of transcriptie van een vergadering
++        (videotulen). Tijdsaanduidingen in `Agendapunt.mediafragmenten` en
++        `Spreekfragment` zijn seconden vanaf het begin van deze opname.
+       required:
+-        - results
+-        - hasMore
++        - bronidentificatie
++        - organisatie
++        - dossiertype
++        - vergadering
++        - mediabrontype
+       properties:
+-        results:
+-          type: array
+-          items:
+-            $ref: "#/components/schemas/InformatieObject"
+-        cursor:
+-          type:
+-            - string
+-            - "null"
+-        hasMore:
+-          type: boolean
+-        next:
+-          type:
+-            - string
+-            - "null"
++        bronidentificatie:
++          type: string
++          minLength: 1
++          description: "De sleutel van deze opname bij de bronhouder. Samen met de organisatiecode de identiteit van de resource."
++          example: "mb-2026-0412-video"
++        url:
++          type: string
+           format: uri
+-    VerwijzingNaarResource:
++          readOnly: true
++          description: "Waar deze resource bij de bronhouder te vinden is: de URL van zijn Resources-endpoint."
++        dossiertype:
++          type: string
++          const: mediabron
++          title: Dossiertype
++          description: "Het type dossier; hier altijd `mediabron`. Dient tevens als discriminator van `data`."
++          example: "mediabron"
++        organisatie:
++          $ref: "#/components/schemas/Organisatie"
++        gewijzigdop:
++          type: string
++          format: date-time
++          description: "Tijdstip van de laatste wijziging bij de bron, als de bron dat bijhoudt. Informatief."
++        vergadering:
++          allOf:
++            - $ref: "#/components/schemas/VerwijzingNaarResource"
++            - description: "De vergadering waarvan dit de opname is."
++        mediabrontype:
++          $ref: "#/components/schemas/MediabronType"
++        bestandsurl:
++          type: string
++          format: uri
++          description: "Directe URL naar het mediabestand of de stream (bijvoorbeeld HLS). Zonder deze URL blijft alleen `webpaginalink` over."
++        formaat:
++          type: string
++          description: "Het mediatype, bijvoorbeeld `video/mp4` of `application/vnd.apple.mpegurl`."
++        webpaginalink:
++          type: string
++          format: uri
++          description: "De pagina met de speler, voor mensen."
++        webvtturl:
++          type: string
++          format: uri
++          description: "URL van een WebVTT-bestand met ondertiteling of transcriptie bij deze opname."
++        aanvang:
++          type: string
++          format: date-time
++          description: "Het tijdstip dat overeenkomt met seconde 0 van de opname. Hiermee zijn tijdsaanduidingen om te rekenen naar kloktijd."
++        duur:
++          type: integer
++          description: "De duur van de opname in seconden."
++        taal:
++          type: string
++          description: "De taal, bij voorkeur volgens ISO 639-2/B."
++    Spreekfragment:
+       type: object
+       description: |
+-        Verwijzing naar een andere resource, primair via `bronidentificatie`.
+-        `organisatiecode` alleen invullen bij een verwijzing naar een andere
+-        organisatie; anders geldt die van de verwijzende resource.
++        Een deelnemer die spreekt tijdens een agendapunt.
+       required:
+         - bronidentificatie
++        - organisatie
++        - dossiertype
++        - agendapunt
+       properties:
+         bronidentificatie:
+           type: string
+           minLength: 1
+-          description: "De sleutel van de doelresource bij het bestuursorgaan zelf."
+-          example: "vg-2026-0412"
+-        organisatiecode:
+-          $ref: "#/components/schemas/Organisatiecode"
++          description: "De sleutel van dit fragment bij de bronhouder. Samen met de organisatiecode de identiteit van de resource."
++          example: "sf-2026-0412-03-005"
+         url:
+           type: string
+           format: uri
+           readOnly: true
+-          description: "Waar de doelresource te vinden is: de URL van het Resources-endpoint van de doelresource, bij de organisatie van die resource. Een adres, geen identiteit."
+-    Gemeente:
++          description: "Waar deze resource bij de bronhouder te vinden is: de URL van zijn Resources-endpoint."
++        dossiertype:
++          type: string
++          const: spreekfragment
++          title: Dossiertype
++          description: "Het type dossier; hier altijd `spreekfragment`. Dient tevens als discriminator van `data`."
++          example: "spreekfragment"
++        organisatie:
++          $ref: "#/components/schemas/Organisatie"
++        gewijzigdop:
++          type: string
++          format: date-time
++          description: "Tijdstip van de laatste wijziging bij de bron, als de bron dat bijhoudt. Informatief."
++        agendapunt:
++          allOf:
++            - $ref: "#/components/schemas/VerwijzingNaarResource"
++            - description: "Het agendapunt waarover wordt gesproken."
++        aanwezigedeelnemer:
++          allOf:
++            - $ref: "#/components/schemas/VerwijzingNaarResource"
++            - description: "De spreker. Ontbreekt als de spreker niet bekend is."
++        mediabron:
++          allOf:
++            - $ref: "#/components/schemas/VerwijzingNaarResource"
++            - description: "De opname waarin dit fragment zit."
++        aanvang:
++          type: string
++          format: date-time
++          description: "Het tijdstip waarop het fragment begint."
++        einde:
++          type: string
++          format: date-time
++          description: "Het tijdstip waarop het fragment eindigt."
++        mediaaanvang:
++          type: number
++          description: "Begin van het fragment in seconden vanaf het begin van `mediabron`."
++        mediaeinde:
++          type: number
++          description: "Einde van het fragment in seconden vanaf het begin van `mediabron`."
++        titel:
++          type: string
++          description: "Een kenmerkende titel voor het fragment."
++        tekst:
++          type: string
++          description: "De uitgeschreven tekst van het fragment."
++        positienotulen:
++          type: string
++          description: "De positie van het fragment in de notulen."
++        taal:
++          type: string
++          description: "De taal, bij voorkeur volgens ISO 639-2/B."
++    NatuurlijkPersoon:
+       type: object
++      description: |
++        Een persoon in een publieke rol bij de organisatie: raadslid, wethouder,
++        griffier, inspreker. Publiceer alleen wat bij die rol openbaar is.
+       required:
+-        - gemeente
++        - bronidentificatie
++        - organisatie
++        - dossiertype
+         - naam
+       properties:
+-        gemeente:
++        bronidentificatie:
+           type: string
+-          title: Gemeente
+-          description: 'De code van de gemeente volgens TOOI. Bijvoorbeeld "gm0363" voor gemeente Amsterdam.'
+-          example: gm0363
++          minLength: 1
++          description: "De sleutel van deze persoon bij de bronhouder. Blijft gelijk over vergaderingen en zittingsperiodes heen. Samen met de organisatiecode de identiteit van de resource."
++          example: "np-17"
++        url:
++          type: string
++          format: uri
++          readOnly: true
++          description: "Waar deze resource bij de bronhouder te vinden is: de URL van zijn Resources-endpoint."
++        dossiertype:
++          type: string
++          const: natuurlijkpersoon
++          title: Dossiertype
++          description: "Het type dossier; hier altijd `natuurlijkpersoon`. Dient tevens als discriminator van `data`."
++          example: "natuurlijkpersoon"
++        organisatie:
++          $ref: "#/components/schemas/Organisatie"
++        gewijzigdop:
++          type: string
++          format: date-time
++          description: "Tijdstip van de laatste wijziging bij de bron, als de bron dat bijhoudt. Informatief."
+         naam:
++          $ref: "#/components/schemas/NaamNatuurlijkPersoon"
++        functie:
++          $ref: "#/components/schemas/Functie"
++        geslachtsaanduiding:
++          $ref: "#/components/schemas/Geslacht"
++        webpaginalink:
+           type: string
+-          description: "De naam van de organisatie."
+-          example: "Gemeente Amsterdam"
+-    Provincie:
++          format: uri
++          description: "De profielpagina van deze persoon, voor mensen."
++        afbeeldingurl:
++          type: string
++          format: uri
++          description: "URL van een portretfoto, als de bron die publiceert."
++        nevenfuncties:
++          type: array
++          items:
++            $ref: "#/components/schemas/NevenfunctieNatuurlijkePersoon"
++    Fractie:
+       type: object
++      description: |
++        Een deel van een gekozen volksvertegenwoordiging.
+       required:
+-        - provincie
+-        - naam
++        - bronidentificatie
++        - organisatie
++        - dossiertype
++        - fractienaam
+       properties:
+-        provincie:
++        bronidentificatie:
+           type: string
+-          title: Provincie
+-          description: 'De code van de provincie volgens TOOI. Bijvoorbeeld "pv27" voor provincie Noord-Holland.'
+-          example: pv27
+-        naam:
++          minLength: 1
++          description: "De sleutel van deze fractie bij de bronhouder. Samen met de organisatiecode de identiteit van de resource."
++          example: "fr-vvd"
++        url:
++          type: string
++          format: uri
++          readOnly: true
++          description: "Waar deze resource bij de bronhouder te vinden is: de URL van zijn Resources-endpoint."
++        dossiertype:
++          type: string
++          const: fractie
++          title: Dossiertype
++          description: "Het type dossier; hier altijd `fractie`. Dient tevens als discriminator van `data`."
++          example: "fractie"
++        organisatie:
++          $ref: "#/components/schemas/Organisatie"
++        gewijzigdop:
++          type: string
++          format: date-time
++          description: "Tijdstip van de laatste wijziging bij de bron, als de bron dat bijhoudt. Informatief."
++        fractienaam:
+           type: string
+-          description: "De naam van de organisatie."
+-          example: "Provincie Noord-Holland"
+-    Waterschap:
+-      type: object
+-      required:
+-        - waterschap
+-        - naam
+-      properties:
+-        waterschap:
++          description: "De naam van de fractie."
++        afkorting:
+           type: string
+-          title: Waterschap
+-          description: 'De code van het waterschap volgens TOOI. Bijvoorbeeld "ws0654" voor het waterschap Aa en Maas.'
+-          example: ws0654
+-        naam:
++          description: "De korte naam, zoals die in stemuitslagen wordt getoond."
++        datumaanvang:
+           type: string
+-          description: "De naam van de organisatie."
+-          example: "Waterschap Aa en Maas"
+-    Organisatie:
+-      description: |
+-        Ongewijzigd overgenomen uit 0.0.1. Merk op dat deze `oneOf` geen
+-        discriminator heeft en dat `resource.organisatiecode` dezelfde informatie
+-        compacter uitdrukt; zie de open punten in readme.md.
+-      oneOf:
+-        - $ref: "#/components/schemas/Gemeente"
+-        - $ref: "#/components/schemas/Provincie"
+-        - $ref: "#/components/schemas/Waterschap"
+-    Gremium:
++          format: date
++          description: "Sinds wanneer de fractie bestaat."
++        datumeinde:
++          type: string
++          format: date
++          description: "Tot wanneer de fractie bestond."
++        webpaginalink:
++          type: string
++          format: uri
++          description: "De pagina van de fractie, voor mensen."
++    FractieLidmaatschap:
+       type: object
+-      description: "De referentielijst met alle gremia in een organisatie, inclusief de commissies."
++      description: |
++        Het lidmaatschap van een persoon van een fractie, over een periode.
+       required:
+-        - gremiumidentificatie
+-        - gremiumnaam
++        - bronidentificatie
++        - organisatie
++        - dossiertype
++        - fractie
++        - natuurlijkpersoon
+       properties:
+-        gremiumidentificatie:
++        bronidentificatie:
+           type: string
+-          title: "Gremiumidentificatie"
+-          description: "De identificatie van een gremium."
+           minLength: 1
+-        gremiumnaam:
++          description: "De sleutel van dit lidmaatschap bij de bronhouder. Samen met de organisatiecode de identiteit van de resource."
++          example: "fl-17-vvd"
++        url:
+           type: string
+-          title: "Gremiumnaam"
+-          description: "De naam van het gremium. Hier horen ook de (raads- en staten)commissies bij."
+-          minLength: 1
+-    Informatieobjecttype:
+-      type: string
+-      description: "Het type van het informatieobject, gebruikt om zoekresultaten te filteren en gebruikers snel inzicht te geven in de aard van het document."
+-    VergaderingStatus:
+-      type: string
+-      description: "Mogelijke status van een vergadering."
+-    VergaderingsType:
+-      type: string
+-      description: "De mogelijke typen van een vergadering."
+-    GerelateerdInformatieobject:
+-      type:
+-        - object
+-        - "null"
+-      title: Gerelateerd informatieobject
+-      description: "Relevant ander informatieobject dat gerelateerd is aan dit informatieobject."
+-      required:
+-        - informatieobject
+-        - rol
+-      properties:
+-        informatieobject:
++          format: uri
++          readOnly: true
++          description: "Waar deze resource bij de bronhouder te vinden is: de URL van zijn Resources-endpoint."
++        dossiertype:
++          type: string
++          const: fractielidmaatschap
++          title: Dossiertype
++          description: "Het type dossier; hier altijd `fractielidmaatschap`. Dient tevens als discriminator van `data`."
++          example: "fractielidmaatschap"
++        organisatie:
++          $ref: "#/components/schemas/Organisatie"
++        gewijzigdop:
++          type: string
++          format: date-time
++          description: "Tijdstip van de laatste wijziging bij de bron, als de bron dat bijhoudt. Informatief."
++        fractie:
+           allOf:
+             - $ref: "#/components/schemas/VerwijzingNaarResource"
+-            - description: "Het gerelateerde informatieobject."
+-        rol:
++            - description: "De fractie."
++        natuurlijkpersoon:
++          allOf:
++            - $ref: "#/components/schemas/VerwijzingNaarResource"
++            - description: "Het lid."
++        datumbegin:
+           type: string
+-          title: Rol
+-          description: "Het type van de relatie, bijvoorbeeld bijlage_van: https://identifier.overheid.nl/tooi/def/thes/kern/c_4d1ea9ba"
+-    Vergadering:
++          format: date
++          description: "Begin van het lidmaatschap."
++        datumeinde:
++          type: string
++          format: date
++          description: "Einde van het lidmaatschap."
++        indicatievoorzitter:
++          type: boolean
++          description: "Of het lid fractievoorzitter is."
++    DagelijksBestuur:
+       type: object
+       description: |
+-        Een bijeenkomst van meerdere mensen die met elkaar spreken en/of
+-        afspraken maken over onderwerpen die op de agenda staan.
+-
+-        Eén schema in plaats van het paar `Vergadering`/`VergaderingZonderPid`
+-        uit 0.0.1: er is geen centraal toegekende PID meer, dus geen tweede
+-        variant nodig.
++        Het college, gedeputeerde staten of het dagelijks bestuur van een waterschap.
+       required:
+         - bronidentificatie
+         - organisatie
+@@ -1138,446 +3031,367 @@ components:
+         bronidentificatie:
+           type: string
+           minLength: 1
+-          description: "De sleutel van deze vergadering bij het bestuursorgaan zelf. Samen met de organisatiecode de identiteit van de resource."
+-          example: "vg-2026-0412"
++          description: "De sleutel van dit bestuur bij de bronhouder. Samen met de organisatiecode de identiteit van de resource."
++          example: "db-2022"
+         url:
+           type: string
+           format: uri
+           readOnly: true
+-          description: "Waar deze vergadering bij de bronhouder te vinden is. De URL van het bijbehorende Resources-endpoint (`GET /organisaties/{organisatiecode}/…/{bronidentificatie}`), dat dezelfde representatie teruggeeft. Een adres, geen identiteit."
+-          example: "https://ris.gemeente-voorbeeld.nl/ori/v1/organisaties/gm0363/vergaderingen/vg-2026-0412"
++          description: "Waar deze resource bij de bronhouder te vinden is: de URL van zijn Resources-endpoint."
+         dossiertype:
+           type: string
+-          const: vergadering
++          const: dagelijksbestuur
+           title: Dossiertype
+-          description: "Het type dossier; hier altijd `vergadering`. Dient tevens als discriminator van `data`."
+-          example: "vergadering"
+-        webpaginalink:
+-          type: string
+-          format: uri
+-          title: Webpagina link
+-          description: "De URL naar de webpagina waar de vergadering voor mensen is terug te vinden."
+-          example: "https://example.com/mijn-pagina.html"
++          description: "Het type dossier; hier altijd `dagelijksbestuur`. Dient tevens als discriminator van `data`."
++          example: "dagelijksbestuur"
+         organisatie:
+           $ref: "#/components/schemas/Organisatie"
+-        naam:
+-          type: string
+-          title: "Naam"
+-          description: "De naam van de vergadering."
+-          example: "Raadsvergadering"
+         gewijzigdop:
+           type: string
+           format: date-time
+           description: "Tijdstip van de laatste wijziging bij de bron, als de bron dat bijhoudt. Informatief."
+-          example: "2026-03-12T09:58:00Z"
+-        aanvang:
++        naam:
+           type: string
+-          title: "Aanvang vergadering"
+-          description: "De datum en tijd waarop de vergadering is gestart. Komt zeker voor als `einde` is ingevuld."
+-          format: date-time
+-          example: "2017-02-10T18:25:00Z"
+-        einde:
++          description: "De naam van het dagelijks bestuur."
++        dagelijksbestuurstype:
++          $ref: "#/components/schemas/NaamDagelijksBestuursType"
++    DagelijksBestuurLidmaatschap:
++      type: object
++      description: |
++        Het lidmaatschap van een persoon van een dagelijks bestuur, over een periode.
++      required:
++        - bronidentificatie
++        - organisatie
++        - dossiertype
++        - dagelijksbestuur
++        - natuurlijkpersoon
++      properties:
++        bronidentificatie:
++          type: string
++          minLength: 1
++          description: "De sleutel van dit lidmaatschap bij de bronhouder. Samen met de organisatiecode de identiteit van de resource."
++          example: "dbl-2022-5"
++        url:
++          type: string
++          format: uri
++          readOnly: true
++          description: "Waar deze resource bij de bronhouder te vinden is: de URL van zijn Resources-endpoint."
++        dossiertype:
++          type: string
++          const: dagelijksbestuurlidmaatschap
++          title: Dossiertype
++          description: "Het type dossier; hier altijd `dagelijksbestuurlidmaatschap`. Dient tevens als discriminator van `data`."
++          example: "dagelijksbestuurlidmaatschap"
++        organisatie:
++          $ref: "#/components/schemas/Organisatie"
++        gewijzigdop:
+           type: string
+-          title: "Einde"
+-          description: "De datum en tijd waarop de vergadering is geëindigd."
+           format: date-time
+-          example: "2017-02-10T21:12:00Z"
+-        hoofdvergadering:
++          description: "Tijdstip van de laatste wijziging bij de bron, als de bron dat bijhoudt. Informatief."
++        dagelijksbestuur:
+           allOf:
+             - $ref: "#/components/schemas/VerwijzingNaarResource"
+-            - description: "Verwijzing naar de hoofdvergadering waarvan deze vergadering een deelvergadering is."
+-        georganiseerddoorgremium:
++            - description: "Het dagelijks bestuur."
++        natuurlijkpersoon:
+           allOf:
+-            - $ref: "#/components/schemas/Gremium"
+-            - title: "georganiseerddoorgremium"
+-              description: "Het gremium dat de vergadering organiseert."
+-        geplandeaanvang:
+-          type: string
+-          title: "Geplande aanvang"
+-          description: "De geplande datum en tijd waarop de vergadering start."
+-          format: date-time
+-          example: "2017-02-09T18:25:00Z"
+-        geplandeeinde:
++            - $ref: "#/components/schemas/VerwijzingNaarResource"
++            - description: "Het lid."
++        portefeuille:
+           type: string
+-          title: "Geplande einde"
+-          description: "De geplande datum en tijd waarop de vergadering eindigt."
+-          format: date-time
+-          example: "2017-02-09T21:25:00Z"
+-        geplandedatum:
++          description: "De portefeuille van het lid, bijvoorbeeld bij een wethouder."
++        datumbegin:
+           type: string
+-          title: "Geplande vergaderdatum"
+-          description: "De geplande datum van de vergadering."
+           format: date
+-          example: "2017-02-09"
+-        vergaderdatum:
++          description: "Begin van het lidmaatschap."
++        datumeinde:
+           type: string
+-          title: "Vergaderdatum"
+-          description: "De datum van de vergadering."
+           format: date
+-          example: "2017-02-10"
+-        locatie:
+-          type: string
+-          title: "Locatie"
+-          description: "Omschrijving van de locatie waar de vergadering wordt gehouden."
+-          example: "Raadszaal, Stadskantoor, Overtoom 2"
+-        vergaderstatus:
+-          $ref: "#/components/schemas/VergaderingStatus"
+-        vergaderingstype:
+-          $ref: "#/components/schemas/VergaderingsType"
+-        vergadertoelichting:
+-          type: string
+-          title: "Vergadertoelichting"
+-          description: "De toelichting of nadere omschrijving van de vergadering."
+-          example: "Regulier geplande raadsvergadering van mei"
+-        deelvergaderingen:
+-          type: array
+-          title: Deelvergaderingen
+-          description: "Verwijzingen naar de deelvergaderingen van deze vergadering."
+-          items:
+-            $ref: "#/components/schemas/VerwijzingNaarResource"
+-          uniqueItems: true
+-        agendapunten:
+-          type: array
+-          title: Agendapunten
+-          description: "Verwijzingen naar de agendapunten van deze vergadering."
+-          items:
+-            $ref: "#/components/schemas/VerwijzingNaarResource"
+-          uniqueItems: true
+-    AanwezigeDeelnemer:
+-      type: "object"
+-      description: "De NATUURLIJKe PERSOON die deelneemt aan een VERGADERING."
++          description: "Einde van het lidmaatschap."
++    Indiener:
++      type: object
++      description: |
++        Wie een informatieobject heeft ingediend, zoals de indieners van een motie
++        of amendement. Een persoon, een fractie of een organisatorische eenheid.
++
++        Geen adres: van een indiener die geen publieke rol heeft (een inwoner bij
++        een ingekomen stuk) hoort geen adres in een open feed.
+       required:
+-      - bronidentificatie
+-      - organisatie
+-      - dossiertype
+-      - natuurlijkPersoon
+-      - vergadering
++        - bronidentificatie
++        - organisatie
++        - dossiertype
++        - informatieobject
+       properties:
+-        organisatie:
+-          $ref: "#/components/schemas/Organisatie"
+         bronidentificatie:
+           type: string
+           minLength: 1
+-          description: "De sleutel van deze resource bij de bronhouder zelf. Samen met de organisatiecode de identiteit van de resource."
++          description: "De sleutel van deze indiening bij de bronhouder. Samen met de organisatiecode de identiteit van de resource."
++          example: "in-doc-456-1"
+         url:
+           type: string
+           format: uri
+           readOnly: true
+-          description: "Waar deze resource bij de bronhouder te vinden is. De URL van het bijbehorende Resources-endpoint (`GET /organisaties/{organisatiecode}/…/{bronidentificatie}`), dat dezelfde representatie teruggeeft. Een adres, geen identiteit."
++          description: "Waar deze resource bij de bronhouder te vinden is: de URL van zijn Resources-endpoint."
+         dossiertype:
+           type: string
+-          const: aanwezigeDeelnemer
++          const: indiener
+           title: Dossiertype
+-          description: "Het type dossier; hier altijd `aanwezigeDeelnemer`. Dient tevens als discriminator van `data`."
+-          example: "aanwezigeDeelnemer"
+-        natuurlijkPersoon:
++          description: "Het type dossier; hier altijd `indiener`. Dient tevens als discriminator van `data`."
++          example: "indiener"
++        organisatie:
++          $ref: "#/components/schemas/Organisatie"
++        gewijzigdop:
++          type: string
++          format: date-time
++          description: "Tijdstip van de laatste wijziging bij de bron, als de bron dat bijhoudt. Informatief."
++        informatieobject:
+           allOf:
+-            - description: Verwijzing naar de natuurlijke persoon zijnde de aanwezige deelnemer.
+             - $ref: "#/components/schemas/VerwijzingNaarResource"
+-        vergadering:
++            - description: "Het ingediende stuk."
++        natuurlijkpersoon:
+           allOf:
+-            - description: Verwijzing naar de vergadering waar de deelnemer aanwezig is.
+             - $ref: "#/components/schemas/VerwijzingNaarResource"
+-        aanvangAanwezigheid:
+-          type: "string"
+-          title: "Aanvang aanwezigheid"
+-          description: "De aanvang van de aanwezigheid."
+-          format: "date-time"
+-        eindeAanwezigheid:
+-          type: "string"
+-          title: "Einde aanwezigheid"
+-          description: "De einde van de aanwezigheid."
+-          format: "date-time"
+-        deelnemerspositie:
+-          type: "string"
+-          title: "Deelnemerspositie"
+-          description: "De plek waar een deelnemer in de zaal zit.\n\nDit kan bijvoorbeeld\
+-            \ een stoel of een console zijn. Dit kan o.a. van belang zijn voor de\
+-            \ audio/video-verslaggeving."
+-        rolnaam:
+-          $ref: "#/components/schemas/RolNaam"
+-        stemmen:
+-          type: "array"
+-          title: "Stemmen"
+-          description: URL-referenties naar de stemmen die de 
+-            aanwezige deelnemer heeft uitgebracht.
+-          items:
+-            type: "string"
+-            format: "uri"
+-            minLength: 1
+-          readOnly: true
+-          uniqueItems: true
+-    RolNaam:
+-      type: "string"
+-      description: "duiding van de rollen van een natuurlijke persoon tijdens een\
+-        \ vergadering<body><ul><li>`voorzitter` - Voorzitter de voorzitter zit de\
+-        \ vergadering voor</li><li>`vice_voorzitter` - Vice voorzitter de vice-voorzitter\
+-        \ van de vergadering</li><li>`raadslid` - Raadslid Een raadslid is een gekozen\
+-        \ volksvertegenwoordiger binnen een gemeente. Alle raadsleden van één gemeente\
+-        \ vormen samen de gemeenteraad van de betreffende gemeente.</li><li>`inspreker`\
+-        \ - Inspreker Een inspreker is een belanghebbende of betrokkene die wil inspreken\
+-        \ bij een agendapunt</li><li>`overig` - Overig </li><li>`portefeuillehouder`\
+-        \ - Portefeuillehouder de houder van een bepaalde portefeuille.</li><li>`statenlid`\
+-        \ - Statenlid Een statenlid is een gekozen volksvertegenwoordiger binnen een\
+-        \ provincie. Alle statenleden van één provincie vormen samen de Provinciale\
+-        \ Staten van de betreffende provincie.</li><li>`dagelijks_bestuurslid` - Dagelijks\
+-        \ bestuurslid Waterschappen</li><li>`algemeen_bestuurslid` - Algemeen bestuurslid\
+-        \ Waterschappen</li><li>`griffier` - Griffier van de vergadering</li></ul></body>"
+-      enum:
+-      - "voorzitter"
+-      - "vice_voorzitter"
+-      - "raadslid"
+-      - "inspreker"
+-      - "overig"
+-      - "portefeuillehouder"
+-      - "statenlid"
+-      - "dagelijks_bestuurslid"
+-      - "algemeen_bestuurslid"
+-      - "griffier"    
+-    Agendapunt:
++            - description: "De persoon die indient."
++        fractie:
++          allOf:
++            - $ref: "#/components/schemas/VerwijzingNaarResource"
++            - description: "De fractie die indient, of namens wie de persoon indient."
++        organisatorischeeenheid:
++          allOf:
++            - $ref: "#/components/schemas/VerwijzingNaarResource"
++            - description: "De organisatorische eenheid die indient."
++        naam:
++          type: string
++          description: "De naam zoals die op het stuk staat."
++        volgnummer:
++          type: integer
++          description: "De volgorde van de indieners; 1 is de eerste indiener."
++    OrganisatorischeEenheid:
+       type: object
+       description: |
+-        Een onderdeel van de agenda dat als één geheel wordt behandeld. Een
+-        agendapunt kan onderverdeeld zijn in subagendapunten.
++        Een onderdeel van de organisatie, bijvoorbeeld de griffie of een afdeling.
+       required:
+         - bronidentificatie
+         - organisatie
+         - dossiertype
+-        - agendapuntnaam
+-        - vergadering
++        - naam
+       properties:
+         bronidentificatie:
+           type: string
+           minLength: 1
+-          description: "De sleutel van dit agendapunt bij het bestuursorgaan zelf."
+-          example: "ap-2026-0412-03"
++          description: "De sleutel van deze eenheid bij de bronhouder. Samen met de organisatiecode de identiteit van de resource."
++          example: "oe-griffie"
+         url:
+           type: string
+           format: uri
+           readOnly: true
+-          description: "Waar dit agendapunt bij de bronhouder te vinden is. De URL van het bijbehorende Resources-endpoint (`GET /organisaties/{organisatiecode}/…/{bronidentificatie}`), dat dezelfde representatie teruggeeft. Een adres, geen identiteit."
++          description: "Waar deze resource bij de bronhouder te vinden is: de URL van zijn Resources-endpoint."
+         dossiertype:
+           type: string
+-          const: agendapunt
++          const: organisatorischeeenheid
+           title: Dossiertype
+-          description: "Het type dossier; hier altijd `agendapunt`. Dient tevens als discriminator van `data`."
+-          example: "agendapunt"
+-        webpaginalink:
+-          type: string
+-          format: uri
+-          title: Webpagina link
+-          description: "De URL naar de webpagina waar het agendapunt voor mensen is terug te vinden."
+-          example: "https://example.com/mijn-pagina.html"
++          description: "Het type dossier; hier altijd `organisatorischeeenheid`. Dient tevens als discriminator van `data`."
++          example: "organisatorischeeenheid"
+         organisatie:
+           $ref: "#/components/schemas/Organisatie"
+-        agendapuntnaam:
+-          type: string
+-          title: "Agendapunt naam"
+-          description: "De weergave van het agendapunt op de agenda."
+-        vergadering:
+-          allOf:
+-            - $ref: "#/components/schemas/VerwijzingNaarResource"
+-            - description: "Verwijzing naar de vergadering waar dit agendapunt behandeld wordt."
+-        hoofdagendapunt:
+-          allOf:
+-            - $ref: "#/components/schemas/VerwijzingNaarResource"
+-            - description: "Verwijzing naar het hoofdagendapunt waarvan dit het subagendapunt is."
+         gewijzigdop:
+           type: string
+           format: date-time
+           description: "Tijdstip van de laatste wijziging bij de bron, als de bron dat bijhoudt. Informatief."
+-        omschrijving:
+-          type: string
+-          title: "Agendapunt omschrijving"
+-          description: "De omschrijving van het agendapunt."
+-        volgnummer:
+-          type: string
+-          title: "Agendapuntvolgnummer"
+-          description: "Het volgnummer van het agendapunt tijdens de vergadering: de letterlijke volgorde. Hoe het agendapunt wordt getoond staat in `agendapuntnaam`."
+-        subagendapunten:
+-          type: array
+-          title: Subagendapunten
+-          description: "Verwijzingen naar de subagendapunten."
+-          items:
+-            $ref: "#/components/schemas/VerwijzingNaarResource"
+-          uniqueItems: true
+-        tussenkop:
+-          type: string
+-          title: "Tussenkop"
+-          description: "Eventuele andere sorteringsmechanismen om de agendapunten te rangschikken."
+-        overig:
+-          type: string
+-          title: "Overig"
+-          description: "Vrij veld, bijvoorbeeld voor een status of aanvullende informatie."
+-        starttijd:
+-          type: string
+-          title: "Starttijd"
+-          description: "De datum en tijd waarop de behandeling van het agendapunt is gestart."
+-          format: date-time
+-          example: "2017-02-10T18:25:00Z"
+-        eindtijd:
++        naam:
+           type: string
+-          title: "Eindtijd"
+-          description: "De datum en tijd waarop de behandeling van het agendapunt is geëindigd. Komt voor als `starttijd` voorkomt."
+-          format: date-time
+-          example: "2017-02-10T18:25:00Z"
+-        locatie:
++          description: "De naam van de eenheid."
++        naamverkort:
+           type: string
+-          title: "Locatie"
+-          description: "Omschrijving van de locatie waar het agendapunt wordt behandeld."
+-        geplandvolgnummer:
++          description: "Een verkorte naam."
++        omschrijving:
+           type: string
+-          title: "Gepland volgnummer"
+-          description: "Het geplande volgnummer van het agendapunt."
+-        geplandestarttijd:
++          description: "Een omschrijving van de eenheid."
++        emailadres:
+           type: string
+-          title: "Geplande starttijd"
+-          description: "De geplande datum en tijd waarop de behandeling start."
+-          format: date-time
+-          example: "2017-02-10T18:25:00Z"
+-        geplandeeindtijd:
++          format: email
++          description: "Een algemeen e-mailadres van de eenheid."
++        telefoonnummer:
+           type: string
+-          title: "Geplande eindtijd"
+-          description: "De geplande datum en tijd waarop de behandeling eindigt."
+-          format: date-time
+-          example: "2017-02-10T18:25:00Z"
+-        indicatiehamerstuk:
+-          type:
+-            - boolean
+-            - "null"
+-          title: "Indicatie hamerstuk"
+-          description: "Indicatie of het agendapunt als hamerstuk is behandeld."
+-          example: true
+-        indicatiebehandeld:
+-          type:
+-            - boolean
+-            - "null"
+-          title: "Indicatie behandeld"
+-          description: "Indicatie of het agendapunt is behandeld tijdens de vergadering."
+-        indicatiebesloten:
+-          type:
+-            - boolean
+-            - "null"
+-          title: "Indicatie besloten"
+-          description: "Indicatie of een agendapunt besloten wordt behandeld."
+-    InformatieObject:
++          description: "Een algemeen telefoonnummer van de eenheid."
++    Mediafragment:
+       type: object
+-      description: |
+-        Een (document-)object dat tijdens een vergadering is besproken of
+-        behandeld.
++      description: "Een stuk van een opname, in seconden vanaf het begin van die opname."
+       required:
+-        - bronidentificatie
+-        - dossiertype
+-        - webpaginalink
+-        - organisatie
+-        - titel
+-        - wooinformatiecategorie
+-        - datumingediend
++        - mediabron
++        - aanvang
+       properties:
+-        bronidentificatie:
+-          type: string
+-          minLength: 1
+-          description: "De sleutel van dit informatieobject bij het bestuursorgaan zelf. Vervangt het dubbelzinnige `id` uit 0.0.1."
+-          example: "doc-456"
+-        url:
+-          type: string
+-          format: uri
+-          readOnly: true
+-          description: "Waar dit informatieobject bij de bronhouder te vinden is. De URL van het bijbehorende Resources-endpoint (`GET /organisaties/{organisatiecode}/…/{bronidentificatie}`), dat dezelfde representatie teruggeeft. Een adres, geen identiteit."
+-        dossiertype:
++        mediabron:
++          $ref: "#/components/schemas/VerwijzingNaarResource"
++        aanvang:
++          type: number
++          minimum: 0
++          example: 754
++        einde:
++          type: number
++          minimum: 0
++          example: 1932
++    Stemaantallen:
++      type: object
++      description: "Aantallen stemmen. Kan zonder stemmen per deelnemer worden gepubliceerd, bijvoorbeeld als de bron die niet herleidbaar publiceert."
++      properties:
++        voor:
++          type: integer
++          minimum: 0
++        tegen:
++          type: integer
++          minimum: 0
++        onthouden:
++          type: integer
++          minimum: 0
++        afwezig:
++          type: integer
++          minimum: 0
++    StemKeuze:
++      type: string
++      enum:
++        - voor
++        - tegen
++        - onthouden
++        - afwezig
++      description: "De keuze in een stem. `afwezig`: de deelnemer was op het moment van stemmen niet aanwezig of nam niet deel."
++    StemmingResultaat:
++      type: string
++      enum:
++        - aangenomen
++        - verworpen
++        - staken
++      description: "De uitslag van een stemming. `staken`: de stemmen staakten. In de ODS v2-hoofdspecificatie heten deze `voor`, `tegen` en `gelijk`."
++    StemmingsType:
++      type: string
++      enum:
++        - hoofdelijk
++        - regulier
++        - schriftelijk
++      description: "Het type stemming."
++    FractieStemResultaat:
++      type: string
++      enum:
++        - voor
++        - tegen
++        - verdeeld
++      description: "Hoe een fractie stemde. `verdeeld`: een deel voor en een deel tegen."
++    StemmingOverPersonen:
++      type: object
++      required:
++        - naamkandidaat
++        - aantalstemmen
++      properties:
++        naamkandidaat:
+           type: string
+-          const: informatieobject
+-          title: Dossiertype
+-          description: "Het type dossier; hier altijd `informatieobject`. Toegevoegd ten opzichte van 0.0.1 om `data` van een discriminator te kunnen voorzien."
+-          example: "informatieobject"
+-        id:
++        aantalstemmen:
++          type: integer
++          minimum: 0
++    MediabronType:
++      type: string
++      enum:
++        - video
++        - audio
++        - transcriptie
++    NaamNatuurlijkPersoon:
++      type: object
++      description: "De naam van een persoon. Is de naam niet opgesplitst, gebruik dan alleen `volledigenaam`."
++      properties:
++        volledigenaam:
+           type: string
+-          title: ID
+-          deprecated: true
+-          description: "Deprecated: gebruik `bronidentificatie`."
+-        webpaginalink:
++          example: "Sanne de Vries"
++        voornamen:
+           type: string
+-          format: uri
+-          title: Webpagina link
+-          description: "De URL naar de webpagina waar dit document voor mensen is terug te vinden."
+-          example: "https://example.com/mijn-pagina.html"
+-        bestandsurl:
++        voorletters:
+           type: string
+-          format: uri
+-          description: |
+-            Stabiele, directe URL naar het bestand zelf. Nodig voor afnemers die
+-            documenten moeten indexeren; zonder deze URL blijft alleen het
+-            scrapen van `webpaginalink` over.
+-          example: "https://ris.gemeente-voorbeeld.nl/documenten/doc-456.pdf"
+-        formaat:
++        tussenvoegsel:
+           type: string
+-          title: Formaat
+-          description: "Het mediatype van de inhoud, bijvoorbeeld `application/pdf`."
+-          example: "application/pdf"
+-        omvang:
+-          type: integer
+-          description: "De grootte van het bestand in bytes."
+-          example: 482913
+-        checksum:
++        achternaam:
+           type: string
+-          pattern: "^sha256:[0-9a-f]{64}$"
+-          description: "Checksum over het bestand, zodat een afnemer kan zien of zijn kopie nog actueel is zonder hem opnieuw te downloaden."
+-          example: "sha256:1b7d4a5c6e8f0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f607182c3"
+-        organisatie:
+-          $ref: "#/components/schemas/Organisatie"
+-        titel:
++    Functie:
++      type: string
++      enum:
++        - burgemeester
++        - wethouder
++        - raadslid
++        - burgerlid
++        - griffier
++        - gemeentesecretaris
++        - ambtenaar_of_medewerker
++        - adviseur_of_deskundige
++        - commissaris_van_de_koning
++        - gedeputeerde
++        - statenlid
++        - provinciesecretaris
++        - dijkgraaf
++        - dagelijks_bestuurslid
++        - algemeen_bestuurslid
++        - secretarisdirecteur
++        - overig
++      description: "De functie van een persoon bij de organisatie. Overgenomen uit de ODS v2-hoofdspecificatie."
++    Geslacht:
++      type: string
++      enum:
++        - man
++        - vrouw
++        - anders
++        - onbekend
++    NevenfunctieNatuurlijkePersoon:
++      type: object
++      required:
++        - omschrijving
++      properties:
++        omschrijving:
+           type: string
+-          title: "Titel"
+-          description: "De titel van het informatieobject."
+-        wooinformatiecategorie:
++        naamorganisatie:
+           type: string
+-          title: Woo informatiecategorie
+-          description: "De code van de informatiecategorie volgens TOOI, bijvoorbeeld `c_db4862c3` voor 'vergaderstuk decentrale overheid'."
+-          example: "c_db4862c3"
+-        datumingediend:
++        datumaanvang:
+           type: string
+-          title: "Datum ingediend"
+-          description: "De datum waarop het informatieobject als vergaderstuk is ingediend."
+           format: date
+-          example: "2017-02-09"
+-        gewijzigdop:
+-          type: string
+-          format: date-time
+-          description: "Tijdstip van de laatste wijziging bij de bron, als de bron dat bijhoudt. Informatief."
+-        auteur:
++        datumeinde:
+           type: string
+-          title: "Auteur"
+-          description: "De naam van de auteur van het document."
+-        bronorganisatie:
++          format: date
++        datummelding:
+           type: string
+-          title: "Bronorganisatie"
+-          description: "De organisatie die verantwoordelijk is voor de inhoud van een document. Kan met een TOOI-URI worden aangeduid, maar het kan ook een niet-publieke organisatie betreffen."
+-        creatiedatum:
++          format: date
++        indicatiebezoldigd:
++          type: boolean
++        indicatievanwegelidmaatschap:
++          type: boolean
++          description: "Of de nevenfunctie voortvloeit uit het lidmaatschap van raad, staten of algemeen bestuur."
++        aantalurenpermaand:
++          type: integer
++    NaamDagelijksBestuursType:
++      type: string
++      enum:
++        - college
++        - gedeputeerde_staten
++        - dagelijks_bestuur
++    MotieType:
++      type: string
++      enum:
++        - voorstel
++        - afkeuring
++        - treurnis
++        - wantrouwen
++        - vreemd
++        - overig
++      description: "Het type motie. `vreemd`: motie vreemd aan de orde van de dag."
++    VraagType:
++      type: string
++      enum:
++        - technische_vraag
++        - mondelinge_politieke_vraag
++        - schriftelijke_politieke_vraag
++    Zaak:
++      type: object
++      required:
++        - zaakidentificatie
++      properties:
++        zaakidentificatie:
+           type: string
+-          title: "Creatiedatum"
+-          description: "Moment waarop het document is gemaakt."
+-        informatieobjecttype:
+-          $ref: "#/components/schemas/Informatieobjecttype"
++          description: "Identificatie van de zaak in het zaaksysteem van de organisatie."
+         omschrijving:
+           type: string
+-          title: "Omschrijving"
+-          description: "De omschrijving van het informatieobject."
+-        taal:
++        url:
+           type: string
+-          title: "Taal"
+-          description: "De taal van het informatieobject, bij voorkeur volgens ISO 639-2/B."
+-        vergaderingen:
+-          type: array
+-          description: "Verwijzingen naar de vergaderingen die dit informatieobject als bijlage hebben."
+-          items:
+-            $ref: "#/components/schemas/VerwijzingNaarResource"
+-          uniqueItems: true
+-        agendapunten:
+-          type: array
+-          title: "Agendapunten"
+-          description: "Verwijzingen naar de agendapunten die dit informatieobject als bijlage hebben."
+-          items:
+-            $ref: "#/components/schemas/VerwijzingNaarResource"
+-          uniqueItems: true
+-        gerelateerdinformatieobject:
+-          $ref: "#/components/schemas/GerelateerdInformatieobject"
++          format: uri
+diff --git a/docs/event polling/versie 0.0.3/readme.md b/docs/event polling/versie 0.0.3/readme.md
+new file mode 100644
+index 0000000..6f2a6df
+--- /dev/null
++++ b/docs/event polling/versie 0.0.3/readme.md	
+@@ -0,0 +1,87 @@
++# Event polling: concept 0.0.3
++
++0.0.3 bouwt voort op [0.0.2](../versie%200.0.2/readme.md). Het feedcontract
++(cursor, snapshot, upsert/delete/redact, contentHash) is ongewijzigd. Wat
++verandert is wat er door de feed gaat: niet alleen vergaderingen, agendapunten
++en documenten, maar alles wat de ODS v2-hoofdspecificatie
++([specificatie/openapi.yaml](../../../specificatie/openapi.yaml)) beschrijft.
++Daarmee kan een afnemer de hele besluitvorming volgen: wie er was, wie wat zei,
++wie hoe stemde, wat er besloten is, en waar dat in de video zit.
++
++## Nieuwe resources
++
++Elke resource heeft dezelfde vorm als in 0.0.2: `bronidentificatie`,
++`organisatie`, `url`, `dossiertype` (de discriminator van `data`) en
++`gewijzigdop`. Elke resource heeft een eigen collectie en item-endpoint onder
++`/organisaties/{organisatiecode}/...` en een waarde in `ResourceType`.
++
++| Resource | Endpoint | Verwijst naar |
++|---|---|---|
++| `AanwezigeDeelnemer` | `aanwezigedeelnemers` | vergadering, natuurlijk persoon, fractie |
++| `Stemming` | `stemmingen` | agendapunt, informatieobject, besluit |
++| `Stem` | `stemmen` | stemming, aanwezige deelnemer, fractie |
++| `StemresultaatPerFractie` | `stemresultatenperfractie` | stemming, fractie |
++| `Besluit` | `besluiten` | agendapunt, informatieobject |
++| `Mediabron` | `mediabronnen` | vergadering |
++| `Spreekfragment` | `spreekfragmenten` | agendapunt, aanwezige deelnemer, mediabron |
++| `NatuurlijkPersoon` | `natuurlijkepersonen` | |
++| `Fractie` | `fracties` | |
++| `FractieLidmaatschap` | `fractielidmaatschappen` | fractie, natuurlijk persoon |
++| `DagelijksBestuur` | `dagelijksbesturen` | |
++| `DagelijksBestuurLidmaatschap` | `dagelijksbestuurlidmaatschappen` | dagelijks bestuur, natuurlijk persoon |
++| `Indiener` | `indieners` | informatieobject, natuurlijk persoon, fractie, organisatorische eenheid |
++| `OrganisatorischeEenheid` | `organisatorischeeenheden` | |
++
++Daarnaast:
++
++- `Agendapunt.mediafragmenten`: waar het agendapunt in de opname zit
++  (videotulen), in seconden vanaf het begin van een `Mediabron`.
++  `Mediabron.aanvang` koppelt seconde 0 aan kloktijd.
++- `InformatieObject` krijgt de velden uit v2 die nog ontbraken: `motietype`,
++  `vraagtype`, `portefeuillehouder`, `toelichting`, `versie`,
++  `vertrouwelijkheidsaanduiding`, `genotuleerdevergadering` en `zaken`.
++
++## Ontwerpkeuzes
++
++**Verwijzingen lopen naar boven.** Een stem verwijst naar zijn stemming, een
++stemming naar haar agendapunt. De omgekeerde lijsten uit v2 (`Stemming.stemmen`,
++`Besluit.stemmingen`, `NatuurlijkPersoon.indieners`,
++`AanwezigeDeelnemer.stemmen`, `InformatieObject.natuurlijkePersonen`) zijn
++weggelaten. In een feed verandert de `contentHash` van een resource bij elke
++wijziging van zo'n lijst: één nieuwe stem zou de stemming, de deelnemer en de
++persoon opnieuw publiceren. Een afnemer bouwt de omgekeerde richting zelf op.
++
++**Een stemming zonder stemmen is geldig.** `Stemming.aantallen` en
++`StemresultaatPerFractie` kunnen zonder `Stem`-resources worden gepubliceerd.
++Niet elke bron publiceert stemmen herleidbaar naar personen, en bij een
++hamerstuk is er geen stemming per persoon (`indicatiezonderstemming`).
++
++**De fractie staat op de stem.** `Stem.fractie` herhaalt de fractie van de
++stemmer op het moment van stemmen. Zonder dat hangt de uitslag per fractie af
++van `FractieLidmaatschap`, dat later kan wijzigen (afsplitsingen).
++
++**`StemmingResultaat` heet `aangenomen`, `verworpen`, `staken`.** In v2 heet
++dit `voor`, `tegen`, `gelijk`. Dat is dubbelzinnig naast `StemKeuze`
++(`voor`, `tegen`), en `staken` is de term uit de Gemeentewet.
++
++**Geen adres bij een indiener.** v2 heeft `Indiener.adresBinnenland`. Een
++indiener zonder publieke rol is meestal een inwoner; zijn adres hoort niet in
++een open feed die permanent wordt gekopieerd. Om dezelfde reden is het faxnummer
++van `OrganisatorischeEenheid` vervallen.
++
++**Veldnamen in kleine letters.** 0.0.2 gebruikt `geplandeaanvang`,
++`agendapuntnaam`. De nieuwe resources volgen dat, ook `AanwezigeDeelnemer`
++(`natuurlijkpersoon`, `aanvangaanwezigheid`); de `dossiertype`-waarde is
++`aanwezigedeelnemer`. Wie liever de camelCase uit v2 aanhoudt: dat kan, maar
++dan voor alle resources tegelijk.
++
++## Open punten
++
++- Lidmaatschap van commissies (gremia) en aanwezigheid per agendapunt staan
++  ook niet in v2.
++- Moet `Gremium` een eigen resource worden in plaats van een object in
++  `Vergadering`?
++- `Informatieobjecttype`, `VergaderingStatus` en `VergaderingsType` zijn sinds
++  0.0.2 vrije tekst. Met stemmingen erbij is een waardelijst voor
++  `Informatieobjecttype` (motie, amendement) wel nodig.
++- `openapi_delta.yaml` is nu een kopie van `openapi.yaml` en is niet bijgewerkt.
+-- 
+2.43.0
+

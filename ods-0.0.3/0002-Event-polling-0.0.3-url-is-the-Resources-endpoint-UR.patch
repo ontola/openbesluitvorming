@@ -1,0 +1,64 @@
+From 059adcf2e3b1e24e0a42a289e9b02ed25a8fe61d Mon Sep 17 00:00:00 2001
+From: Joep Meindertsma <joep@ontola.io>
+Date: Mon, 12 Oct 2026 12:33:08 +0000
+Subject: [PATCH 2/4] Event polling 0.0.3: url is the Resources endpoint URL
+
+Every url on a resource, and on a reference to one, is the URL of the
+matching GET /organisaties/{organisatiecode}/.../{bronidentificatie}
+endpoint, which returns the same representation.
+---
+ docs/event polling/versie 0.0.3/openapi.yaml | 10 +++++-----
+ 1 file changed, 5 insertions(+), 5 deletions(-)
+
+diff --git a/docs/event polling/versie 0.0.3/openapi.yaml b/docs/event polling/versie 0.0.3/openapi.yaml
+index 912153b..e4c385f 100644
+--- a/docs/event polling/versie 0.0.3/openapi.yaml	
++++ b/docs/event polling/versie 0.0.3/openapi.yaml	
+@@ -1021,7 +1021,7 @@ components:
+           type: string
+           format: uri
+           readOnly: true
+-          description: "Waar de doelresource te vinden is. Een adres, geen identiteit."
++          description: "Waar de doelresource te vinden is: de URL van het Resources-endpoint van de doelresource, bij de organisatie van die resource. Een adres, geen identiteit."
+     Gemeente:
+       type: object
+       required:
+@@ -1144,7 +1144,7 @@ components:
+           type: string
+           format: uri
+           readOnly: true
+-          description: "Waar deze vergadering bij de bronhouder te vinden is."
++          description: "Waar deze vergadering bij de bronhouder te vinden is. De URL van het bijbehorende Resources-endpoint (`GET /organisaties/{organisatiecode}/…/{bronidentificatie}`), dat dezelfde representatie teruggeeft. Een adres, geen identiteit."
+           example: "https://ris.gemeente-voorbeeld.nl/ori/v1/organisaties/gm0363/vergaderingen/vg-2026-0412"
+         dossiertype:
+           type: string
+@@ -1263,7 +1263,7 @@ components:
+           type: string
+           format: uri
+           readOnly: true
+-          description: De URL-locatie waar deze resource bij de bronhouder te vinden is.
++          description: "Waar deze resource bij de bronhouder te vinden is. De URL van het bijbehorende Resources-endpoint (`GET /organisaties/{organisatiecode}/…/{bronidentificatie}`), dat dezelfde representatie teruggeeft. Een adres, geen identiteit."
+         dossiertype:
+           type: string
+           const: aanwezigeDeelnemer
+@@ -1355,7 +1355,7 @@ components:
+           type: string
+           format: uri
+           readOnly: true
+-          description: "Waar dit agendapunt bij de bronhouder te vinden is."
++          description: "Waar dit agendapunt bij de bronhouder te vinden is. De URL van het bijbehorende Resources-endpoint (`GET /organisaties/{organisatiecode}/…/{bronidentificatie}`), dat dezelfde representatie teruggeeft. Een adres, geen identiteit."
+         dossiertype:
+           type: string
+           const: agendapunt
+@@ -1483,7 +1483,7 @@ components:
+           type: string
+           format: uri
+           readOnly: true
+-          description: "Waar dit informatieobject bij de bronhouder te vinden is."
++          description: "Waar dit informatieobject bij de bronhouder te vinden is. De URL van het bijbehorende Resources-endpoint (`GET /organisaties/{organisatiecode}/…/{bronidentificatie}`), dat dezelfde representatie teruggeeft. Een adres, geen identiteit."
+         dossiertype:
+           type: string
+           const: informatieobject
+-- 
+2.43.0
+

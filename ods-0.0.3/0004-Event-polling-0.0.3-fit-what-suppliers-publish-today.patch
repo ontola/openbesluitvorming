@@ -1,0 +1,127 @@
+From 437a19ac18f3c2580485cbc792f5f7a6f19d798e Mon Sep 17 00:00:00 2001
+From: Joep Meindertsma <joep@ontola.io>
+Date: Wed, 16 Dec 2026 13:18:58 +0000
+Subject: [PATCH 4/4] Event polling 0.0.3: fit what suppliers publish today
+
+Stemming.uitslagtekst for a verbatim result sentence, Mediabron.streamurl,
+omvang and transcriptiesoort, Spreekfragment without a known agenda item or
+participant (vergadering, sprekernaam), Agendapunt.indicatiekop, and a mapping
+table in readme.md.
+---
+ docs/event polling/versie 0.0.3/openapi.yaml | 34 ++++++++++++++++++--
+ docs/event polling/versie 0.0.3/readme.md    | 19 +++++++++++
+ 2 files changed, 50 insertions(+), 3 deletions(-)
+
+diff --git a/docs/event polling/versie 0.0.3/openapi.yaml b/docs/event polling/versie 0.0.3/openapi.yaml
+index b260e39..a6d69ae 100644
+--- a/docs/event polling/versie 0.0.3/openapi.yaml	
++++ b/docs/event polling/versie 0.0.3/openapi.yaml	
+@@ -2289,6 +2289,12 @@ components:
+             - "null"
+           title: "Indicatie besloten"
+           description: "Indicatie of een agendapunt besloten wordt behandeld."
++        indicatiekop:
++          type:
++            - boolean
++            - "null"
++          title: "Indicatie kop"
++          description: "Het agendapunt is een kop die andere agendapunten groepeert en zelf niet wordt behandeld."
+         mediafragmenten:
+           type: array
+           title: "Mediafragmenten"
+@@ -2571,6 +2577,9 @@ components:
+           $ref: "#/components/schemas/StemmingResultaat"
+         aantallen:
+           $ref: "#/components/schemas/Stemaantallen"
++        uitslagtekst:
++          type: string
++          description: "De uitslag zoals de bron die als tekst publiceert, letterlijk overgenomen. Bijvoorbeeld `Aangenomen met 21 stemmen voor (VVD, D66, GL) en 14 tegen`. Een afnemer toont dit liever dan een verkeerd geparseerde telling."
+         indicatiezonderstemming:
+           type: boolean
+           description: "Aangenomen zonder stemming (hamerslag of zonder hoofdelijke stemming). Er zijn dan geen stemmen."
+@@ -2781,10 +2790,23 @@ components:
+           type: string
+           format: uri
+           description: "De pagina met de speler, voor mensen."
++        streamurl:
++          type: string
++          format: uri
++          description: "URL van een adaptieve stream (bijvoorbeeld HLS). Anders dan een los bestand is daarin altijd te spoelen, dus dit is de URL om naar een tijdsaanduiding te springen."
++        omvang:
++          type: integer
++          description: "De grootte van het bestand achter `bestandsurl` in bytes."
+         webvtturl:
+           type: string
+           format: uri
+           description: "URL van een WebVTT-bestand met ondertiteling of transcriptie bij deze opname."
++        transcriptiesoort:
++          type: string
++          enum:
++            - automatisch
++            - gecorrigeerd
++          description: "Of de transcriptie automatisch is gemaakt (spraakherkenning) of door mensen is gecorrigeerd."
+         aanvang:
+           type: string
+           format: date-time
+@@ -2803,7 +2825,6 @@ components:
+         - bronidentificatie
+         - organisatie
+         - dossiertype
+-        - agendapunt
+       properties:
+         bronidentificatie:
+           type: string
+@@ -2830,11 +2851,18 @@ components:
+         agendapunt:
+           allOf:
+             - $ref: "#/components/schemas/VerwijzingNaarResource"
+-            - description: "Het agendapunt waarover wordt gesproken."
++            - description: "Het agendapunt waarover wordt gesproken, als dat bekend is."
++        vergadering:
++          allOf:
++            - $ref: "#/components/schemas/VerwijzingNaarResource"
++            - description: "De vergadering waarin wordt gesproken."
+         aanwezigedeelnemer:
+           allOf:
+             - $ref: "#/components/schemas/VerwijzingNaarResource"
+-            - description: "De spreker. Ontbreekt als de spreker niet bekend is."
++            - description: "De spreker, als die als deelnemer bekend is."
++        sprekernaam:
++          type: string
++          description: "De naam van de spreker zoals de bron die noemt, ook als er geen deelnemer bij te vinden is."
+         mediabron:
+           allOf:
+             - $ref: "#/components/schemas/VerwijzingNaarResource"
+diff --git a/docs/event polling/versie 0.0.3/readme.md b/docs/event polling/versie 0.0.3/readme.md
+index 6f2a6df..c7de873 100644
+--- a/docs/event polling/versie 0.0.3/readme.md	
++++ b/docs/event polling/versie 0.0.3/readme.md	
+@@ -41,6 +41,25 @@ Daarnaast:
+   `vraagtype`, `portefeuillehouder`, `toelichting`, `versie`,
+   `vertrouwelijkheidsaanduiding`, `genotuleerdevergadering` en `zaken`.
+ 
++## Getoetst aan bestaande data
++
++We hebben het model naast de gegevens gelegd die [OpenBesluitvorming](https://openbesluitvorming.nl)
++vandaag uit Notubiz, iBabs, GemeenteOplossingen en Parlaeus haalt. Alles wat
++daar binnenkomt, past:
++
++| Wat leveranciers publiceren | In 0.0.3 |
++|---|---|
++| Motie of amendement met uitslag | `InformatieObject` (`informatieobjecttype`, `motietype`) + `Stemming` (`resultaat`) + `Besluit` (`besluitresultaat`, ook `aangehouden`, `ingetrokken`) |
++| Stemmen per raadslid | `Stem` met `aanwezigedeelnemer` en `fractie` |
++| Alleen een telling, of stemmen zonder naam | `Stemming.aantallen`, zonder `Stem` |
++| Uitslag als vrije zin ("aangenomen met 21 stemmen voor ...") | `Stemming.uitslagtekst`, letterlijk |
++| Indieners en mede-indieners | `Indiener` met `volgnummer` |
++| Video met speler, los bestand en HLS-stream | `Mediabron` (`webpaginalink`, `bestandsurl`, `streamurl`) |
++| Ondertiteling of automatische transcriptie | `Mediabron.webvtturl`, `transcriptiesoort`; tekst per spreker als `Spreekfragment` |
++| Hoofdstukken in de video per agendapunt | `Agendapunt.mediafragmenten` |
++| Spreker die niet aan een raadslid te koppelen is | `Spreekfragment.sprekernaam` |
++| Kop op de agenda | `Agendapunt.indicatiekop` |
++
+ ## Ontwerpkeuzes
+ 
+ **Verwijzingen lopen naar boven.** Een stem verwijst naar zijn stemming, een
+-- 
+2.43.0
+

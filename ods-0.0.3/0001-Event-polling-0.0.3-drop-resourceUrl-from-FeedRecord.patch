@@ -1,0 +1,88 @@
+From 621b81e621f7a9799a61d56ba2c449438bc1374b Mon Sep 17 00:00:00 2001
+From: Joep Meindertsma <joep@ontola.io>
+Date: Mon, 12 Oct 2026 12:27:47 +0000
+Subject: [PATCH 1/4] Event polling 0.0.3: drop resourceUrl from FeedRecord,
+ document identity fields in data
+
+- FeedRecord.resourceUrl removed: on upsert data.url carries the address,
+  a delete has no address. resource stays, because a delete has no data.
+- data keeps bronidentificatie and url: it is the same representation the
+  resource endpoints return, which have no envelope. Its key must equal
+  resource.
+- References keep url (not resourceUrl), mirroring the resource's own url.
+- ResourceType gains AanwezigeDeelnemer to match the data oneOf.
+---
+ docs/event polling/versie 0.0.3/openapi.yaml | 29 +++++++++++++-------
+ 1 file changed, 19 insertions(+), 10 deletions(-)
+
+diff --git a/docs/event polling/versie 0.0.3/openapi.yaml b/docs/event polling/versie 0.0.3/openapi.yaml
+index 4f4d748..912153b 100644
+--- a/docs/event polling/versie 0.0.3/openapi.yaml	
++++ b/docs/event polling/versie 0.0.3/openapi.yaml	
+@@ -128,9 +128,12 @@ info:
+     deterministisch afleiden uit (`organisatiecode`, `resourceType`,
+     `bronidentificatie`) en houdt ze daarmee stabiel over herindexaties heen.
+ 
+-    `resourceUrl` is de plek waar de resource bij de bronhouder te vinden is.
+-    Dat is een adres, geen identiteit: sleutel als afnemer op de twee velden
+-    hierboven, niet op de URL.
++    Een resource kan daarnaast een `url` hebben: de plek waar hij bij de
++    bronhouder te vinden is. Dat is een adres, geen identiteit: sleutel als
++    afnemer op de twee velden hierboven, niet op de URL. Een verwijzing naar
++    een andere resource gebruikt hetzelfde paar (`bronidentificatie`, `url`),
++    zodat een afnemer een verwijzing één op één kan koppelen aan de resource
++    waarnaar verwezen wordt.
+ 
+     Dit is ook het GEMMA-uitgangspunt uit [Architectuur.md](../../Architectuur.md):
+     eenmalig vastleggen, meervoudig gebruiken, en voor publicatie verwijzen naar
+@@ -314,7 +317,7 @@ paths:
+                   summary: "Twee records in de stream"
+                   value: |
+                     id: 41
+-                    data: {"sequenceNumber":41,"op":"upsert","resourceType":"Vergadering","resource":{"organisatiecode":"gm0363","bronidentificatie":"vg-2026-0412"},"resourceUrl":"https://ris.gemeente-voorbeeld.nl/ori/v1/organisaties/gm0363/vergaderingen/vg-2026-0412","contentHash":"sha256:9f2c...","storedAt":"2026-03-26T10:05:01Z"}
++                    data: {"sequenceNumber":41,"op":"upsert","resourceType":"Vergadering","resource":{"organisatiecode":"gm0363","bronidentificatie":"vg-2026-0412"},"contentHash":"sha256:9f2c...","storedAt":"2026-03-26T10:05:01Z"}
+ 
+                     id: 42
+                     data: {"sequenceNumber":42,"op":"delete","resourceType":"Informatieobject","resource":{"organisatiecode":"gm0363","bronidentificatie":"doc-456"},"verwijderreden":"ingetrokken","storedAt":"2026-03-26T10:10:01Z"}
+@@ -713,6 +716,7 @@ components:
+         - Vergadering
+         - Agendapunt
+         - Informatieobject
++        - AanwezigeDeelnemer
+       description: "Het type resource."
+       example: "Agendapunt"
+     ResourceSleutel:
+@@ -786,11 +790,6 @@ components:
+           $ref: "#/components/schemas/ResourceType"
+         resource:
+           $ref: "#/components/schemas/ResourceSleutel"
+-        resourceUrl:
+-          type: string
+-          format: uri
+-          description: "Waar deze resource bij de bronhouder te vinden is. Een adres, geen identiteit: sleutel op `resource`."
+-          example: "https://ris.gemeente-voorbeeld.nl/ori/v1/organisaties/gm0363/vergaderingen/vg-2026-0412"
+         contentHash:
+           type: string
+           pattern: "^sha256:[0-9a-f]{64}$"
+@@ -829,7 +828,17 @@ components:
+               description: "Het `sequenceNumber` dat dit record in die feed had. Geldt alleen daar: gebruik voor deze feed het `sequenceNumber` hierboven."
+               example: 42
+         data:
+-          description: "De volledige toestand van de resource. Aanwezig bij `op: upsert`."
++          description: |
++            De volledige toestand van de resource. Aanwezig bij `op: upsert`.
++
++            `data` is dezelfde representatie die de resource-endpoints
++            teruggeven, en bevat dus zelf ook `bronidentificatie` en `url`.
++            Dat is bewust: een resource die los wordt opgevraagd, heeft geen
++            feedrecord om zich heen. `data.bronidentificatie` en de
++            organisatiecode van `data.organisatie` zijn gelijk aan
++            `resource.bronidentificatie` en `resource.organisatiecode`. Het
++            adres van de resource staat in `data.url`; het feedrecord herhaalt
++            het niet.
+           oneOf:
+             - $ref: "#/components/schemas/Vergadering"
+             - $ref: "#/components/schemas/Agendapunt"
+-- 
+2.43.0
+
