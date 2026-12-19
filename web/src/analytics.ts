@@ -1,4 +1,6 @@
-// Bezoekersmeting met Umami, zelf gehost door Ontola op stats.ontola.io.
+// Bezoekersmeting met Swetrix en met Umami, dat Ontola zelf host op
+// stats.ontola.io. Beide draaien naast elkaar; Swetrix blijft voor de
+// bestaande cijfers en rapportages.
 //
 // De meting draait op grondslag "gerechtvaardigd belang" en niet op toestemming:
 // er worden geen cookies geplaatst en er wordt niets uit de browseropslag gelezen,
@@ -9,9 +11,13 @@
 //
 // Wie bezwaar heeft gemaakt of Do Not Track / Global Privacy Control aan heeft
 // staan, laadt de client helemaal niet: dan gaat er geen enkel verzoek naar
-// stats.ontola.io.
+// stats.ontola.io of Swetrix.
 //
-// Het script wordt pas ingevoegd als er ook werkelijk gemeten wordt. Zoekparameters
+// De Swetrix-client komt uit de npm-dependency en niet van `swetrix.org` (die URL
+// is een 302 naar jsDelivr, dus twee derde partijen per bezoek). Hij zit achter
+// een dynamische import zodat hij pas over de lijn komt als er gemeten wordt.
+//
+// Het Umami-script wordt pas ingevoegd als er ook werkelijk gemeten wordt. Zoekparameters
 // (de zoekvraag) en het fragment gaan niet mee (`data-exclude-search`,
 // `data-exclude-hash`). Umami heeft geen stopknop; wie tijdens het bezoek bezwaar
 // maakt, wordt tegengehouden door `beforeSend`, die dan elk verzoek afbreekt.
@@ -19,10 +25,20 @@
 const UMAMI_SCRIPT = "https://stats.ontola.io/script.js";
 const UMAMI_WEBSITE_ID = "6a705e71-42a0-4aac-bab9-f4e99883106b";
 const BEFORE_SEND = "wooziUmamiBeforeSend";
+const SWETRIX_PROJECT_ID = "n4xyH2Fb2m2z";
 const OPT_OUT_STORAGE_KEY = "woozi.analyticsOptOut";
+
+type SwetrixTracker = { stop: () => void };
+
+type SwetrixClient = {
+  init: (projectId: string, options?: Record<string, unknown>) => unknown;
+  trackViews: () => Promise<SwetrixTracker>;
+};
 
 let loaded = false;
 let running = false;
+let tracker: SwetrixTracker | null = null;
+let clientLoad: Promise<SwetrixClient | null> | null = null;
 
 /** Do Not Track en zijn opvolger Global Privacy Control tellen als bezwaar. */
 export function browserSignalsNoTracking(): boolean {
@@ -71,16 +87,45 @@ function loadUmami(): void {
   document.head.appendChild(script);
 }
 
+function loadSwetrix(): Promise<SwetrixClient | null> {
+  // Een mislukte chunk mag de app niet raken: dan meten we gewoon niets.
+  clientLoad ??= import("swetrix").then(
+    (module) => module as SwetrixClient,
+    () => null,
+  );
+  return clientLoad;
+}
+
+function startSwetrix(): void {
+  void loadSwetrix().then((swetrix) => {
+    if (!running || !swetrix || tracker) {
+      return;
+    }
+    swetrix.init(SWETRIX_PROJECT_ID, { respectDNT: true });
+    return swetrix.trackViews().then((handle) => {
+      if (!running) {
+        // Er is bezwaar gemaakt terwijl de client nog laadde.
+        handle.stop();
+        return;
+      }
+      tracker = handle;
+    });
+  });
+}
+
 export function startAnalytics(): void {
   if (running || analyticsOptedOut() || browserSignalsNoTracking()) {
     return;
   }
   running = true;
   loadUmami();
+  startSwetrix();
 }
 
 export function stopAnalytics(): void {
   running = false;
+  tracker?.stop();
+  tracker = null;
 }
 
 export function setAnalyticsOptOut(optOut: boolean): void {
