@@ -22,6 +22,7 @@
     "npm:playwright@1.63.0": "1.63.0",
     "npm:rdfxml-streaming-parser@3.1.0": "3.1.0",
     "npm:svelte@^5.57.3": "5.57.3",
+    "npm:swetrix@^4.8.0": "4.8.0",
     "npm:typescript@^7.0.2": "7.0.2",
     "npm:vite@^8.3.8": "8.3.8"
   },
@@ -908,6 +909,20 @@
     "@rolldown/pluginutils@1.1.1": {
       "integrity": "sha512-glFIJDvLNDtJhT9qrMFWLPbvS+skxgt4L0K8Ei2YtnhPysAJnsI7nyxSJxKj4ADeKX0OLjC4ntRkwpLOoS3rwA=="
     },
+    "@rrweb/record@2.1.1": {
+      "integrity": "sha512-c2u175R+daC37PhbjaQV0migxtIXsLuD0mRgRstj/x/CRmLGctRlDi373/4miIUclleq4eZIQXAglH9opclFRQ==",
+      "dependencies": [
+        "@rrweb/types",
+        "@rrweb/utils",
+        "rrweb"
+      ]
+    },
+    "@rrweb/types@2.2.2": {
+      "integrity": "sha512-b9BNYEBcQF9dGQ5JJOoqBEFM7HlLmOdKgCfS2qkQj3gevF1wyuJIGPDGpaAYpl0H24fFOHGw6IdbYH6qrZNk1w=="
+    },
+    "@rrweb/utils@2.2.2": {
+      "integrity": "sha512-C078kPGG4iJ6uuSPELy/RkXZ6Ge3rUsSrX0KYzbtSjoCwMErrqF0RMbWjxpUROI0Hx7ewKeiDTp+Og9AYzYzjg=="
+    },
     "@rubensworks/saxes@6.0.1": {
       "integrity": "sha512-UW4OTIsOtJ5KSXo2Tchi4lhZqu+tlHrOAs4nNti7CrtB53kAZl3/hyrTi6HkMihxdbDM6m2Zc3swc/ZewEe1xw==",
       "dependencies": [
@@ -1376,6 +1391,9 @@
         "tslib"
       ]
     },
+    "@types/css-font-loading-module@0.0.7": {
+      "integrity": "sha512-nl09VhutdjINdWyXxHWN/w9zlNCfr60JUqJbd24YXUuCwgeL0TpFSdElCwb6cxfB6ybE19Gjj4g0jsgkXxKv1Q=="
+    },
     "@types/estree@1.0.10": {
       "integrity": "sha512-lTyOMnOcmRBzdCv6/4zUZCrEhV0xrqQiUZBZtVcbmLHBXKLnN8q89v/wKRF/Q0HbwVsqbIG3o5HDoFl9sduM+g=="
     },
@@ -1500,6 +1518,9 @@
       "os": ["win32"],
       "cpu": ["x64"]
     },
+    "@xstate/fsm@1.6.5": {
+      "integrity": "sha512-b5o1I6aLNeYlU/3CPlj/Z91ybk1gUsKT+5NAJI+2W4UjvS5KLG28K9v5UvNoFVjHV8PajVZ00RH3vnjyQO7ZAw=="
+    },
     "abort-controller@3.0.0": {
       "integrity": "sha512-h8lQ8tacZYnR3vNQTgibj+tODHI5/+l06Au2Pcriv/Gmet0eaj4TwWH41sO9wnHDiQsEj19q0drzdWdeAHtweg==",
       "dependencies": [
@@ -1524,6 +1545,9 @@
     },
     "axobject-query@4.1.0": {
       "integrity": "sha512-qIj0G9wZbMGNLjLmg1PT6v2mE9AH2zlnADJD/2tC6E00hgmhUOfEB6greHPAfLRSufHqROIUTkw6E+M3lH0PTQ=="
+    },
+    "base64-arraybuffer@1.0.2": {
+      "integrity": "sha512-I3yl4r9QB5ZRY3XuJVEPfc2XhZO6YweFPI+UovAzn+8/hb3oJ6lnysaFcjVpkCPfVWFUDvoZ8kmVDP7WyRtYtQ=="
     },
     "base64-js@1.5.1": {
       "integrity": "sha512-AKpaYlHn8t4SVbOHCy+b5+KKgvR4vrsD8vbvrbiQJps7fKDTkjkDry6ji0rUJjC0kzbNePLwzxq8iypo41qeWA=="
@@ -1852,6 +1876,9 @@
     "minimist@1.2.8": {
       "integrity": "sha512-2yyAR8qBkN3YuheJanUpWC5U3bb5osDywNB8RzDVlDwDHbocAJveqqj1u8+SVD7jkWT4yvsHCpWqqWqAxb0zCA=="
     },
+    "mitt@3.0.1": {
+      "integrity": "sha512-vKivATfr97l2/QBCYAkXYDbrIWPM2IIKEl7YPhjCvKlG3kE2gm+uBo6nEXK3M5/Ffh/FLpKExzOQ3JJoJGFKBw=="
+    },
     "mkdirp-classic@0.5.3": {
       "integrity": "sha512-gKLcREMhtuZRwRAfqP3RFW+TK4JqApVBtOIftVgjuABpAtpxhPGaDcfvbhNvD0B8iD1oUr/txX35NjcaY6Ns/A=="
     },
@@ -2091,6 +2118,31 @@
       ],
       "bin": true
     },
+    "rrdom@2.2.2": {
+      "integrity": "sha512-hVe7bm9dw8Rluj1MIKh6fPDkc7RC5ri7PQi5eggXd3SN8WDt+uoNtceSIZC6ouMXzjqoMkQYJmIKmQEFc0mHCw==",
+      "dependencies": [
+        "rrweb-snapshot"
+      ]
+    },
+    "rrweb-snapshot@2.2.2": {
+      "integrity": "sha512-/0w4Xzd/Tw5a80dmEmv8/YkFitJYoMOnbtmt0jCAEdZ1w0nDSw5hvf59E/oDLy+z+x+vCcT0ibI+IYWeuCHegQ==",
+      "dependencies": [
+        "postcss"
+      ]
+    },
+    "rrweb@2.2.2": {
+      "integrity": "sha512-LUvR1mbcTTaNkn5OiR0r2neuH86quaQsmucT07N4Yd7YFdxPtr9qMQ2e//1FkbWKa1L3JGmPIQtgv83VPJe3mQ==",
+      "dependencies": [
+        "@rrweb/types",
+        "@rrweb/utils",
+        "@types/css-font-loading-module",
+        "@xstate/fsm",
+        "base64-arraybuffer",
+        "mitt",
+        "rrdom",
+        "rrweb-snapshot"
+      ]
+    },
     "safe-buffer@5.2.1": {
       "integrity": "sha512-rp3So07KcdmmKbGvgaNxQSJr7bGVSVk5S9Eq1F+ppbRo70+YeaDxkw5Dd8NPN+GD6bjnYm2VuPuCXmpuYvmCXQ=="
     },
@@ -2148,6 +2200,12 @@
         "locate-character",
         "magic-string@0.30.21",
         "zimmerframe"
+      ]
+    },
+    "swetrix@4.8.0": {
+      "integrity": "sha512-qojlOFRFfws2neqjRDtTgAG/eRJYv5IxYL6Ri7rZGiJxLjciMuCYAmUjIM20WnSIWSQjI8vPLoeJIjo9lJmhBQ==",
+      "dependencies": [
+        "@rrweb/record"
       ]
     },
     "tar-fs@2.1.4": {
@@ -2290,6 +2348,7 @@
         "npm:oxlint@^1.93.0",
         "npm:playwright@1.63.0",
         "npm:svelte@^5.57.3",
+        "npm:swetrix@^4.8.0",
         "npm:typescript@^7.0.2",
         "npm:vite@^8.3.8"
       ]

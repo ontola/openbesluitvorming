@@ -14,7 +14,7 @@
  *   raw IP never leaves this process, which is what the privacy section of the
  *   site promises ("Je IP-adres wordt niet bewaard").
  *
- * Only /api/* is annotated. Page views are Umami's business and stay out of
+ * Only /api/* is annotated. Page views are Swetrix's and Umami's business and stay out of
  * the traces.
  */
 
