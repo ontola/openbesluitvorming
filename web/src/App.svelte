@@ -2337,12 +2337,14 @@
 
           <h2>Analyse en privacy</h2>
           <p>
-            We meten hoe vaak deze zoekmachine gebruikt wordt met Swetrix, een privacyvriendelijk alternatief voor
-            Google Analytics. Per paginabezoek gaat er één verzoek naar Swetrix met de opgevraagde pagina, de
-            verwijzende pagina, je browser- en apparaattype, je taalinstelling en het land waar je vandaan komt. Er
-            worden geen cookies geplaatst en er wordt niets in je browser opgeslagen. Je IP-adres wordt niet bewaard —
-            het wordt bij binnenkomst omgerekend tot een code die na een dag niets meer zegt — en we volgen je niet
-            over andere websites. We gebruiken deze gegevens alleen om geaggregeerde bezoekersrapportages te maken en
+            We meten hoe vaak deze zoekmachine gebruikt wordt met Umami, een privacyvriendelijk alternatief voor
+            Google Analytics dat Ontola zelf host op een eigen server bij Hetzner in Duitsland. Er gaat dus niets
+            naar een derde partij. Per paginabezoek gaat er één verzoek naar die server met de opgevraagde pagina
+            (zonder je zoekvraag), de verwijzende pagina, je browser- en apparaattype, je taalinstelling en het land
+            waar je vandaan komt. Er worden geen cookies geplaatst en er wordt niets in je browser opgeslagen. Je
+            IP-adres wordt niet bewaard: het wordt bij binnenkomst omgerekend tot een code die elke maand wisselt,
+            en we volgen je niet over andere websites. We gebruiken deze gegevens alleen om geaggregeerde
+            bezoekersrapportages te maken en
             verkopen ze aan niemand door. Wil je niet meegeteld worden, zet de meting dan hieronder uit.
           </p>
           <p class="analytics-optout">

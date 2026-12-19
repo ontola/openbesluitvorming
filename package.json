@@ -32,8 +32,7 @@
     "test:live": "WOOZI_RUN_LIVE_INTEGRATION=1 deno test -A tests/notubiz.test.ts tests/quickwit.test.ts tests/gui_e2e.test.ts"
   },
   "dependencies": {
-    "hls.js": "^1.7.4",
-    "swetrix": "^4.8.0"
+    "hls.js": "^1.7.4"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.0",
