@@ -38,7 +38,7 @@ import {
   renderPdfPageJpeg,
 } from "../src/documents/thumbnails.ts";
 import { activeTraceId, annotateApiSpan, applyTraceResponse } from "./client_telemetry.ts";
-import { getStatus } from "./status_api.ts";
+import { filterStatusBySource, getStatus } from "./status_api.ts";
 import { DCAT_CONTENT_TYPES, getDcatCatalog, negotiateDcatFormat } from "./dcat_api.ts";
 import { RATE_LIMIT_PAGE_UNIT, RateLimiter, type RateVerdict, requestCost } from "./rate_limit.ts";
 import { apiError } from "./api_errors.ts";
@@ -363,8 +363,20 @@ async function handleRequest(request: Request): Promise<Response> {
   }
 
   if (url.pathname === "/api/status" && request.method === "GET") {
+    const sourceKey = url.searchParams.get("source")?.trim() ?? "";
     try {
-      const status = await getStatus();
+      let status = await getStatus();
+      if (sourceKey) {
+        const narrowed = filterStatusBySource(status, sourceKey);
+        if (!narrowed) {
+          return apiError(
+            "unknown_organization",
+            400,
+            `Onbekende source "${sourceKey}". Zie /api/sources voor geldige keys; deze zijn hoofdlettergevoelig.`,
+          );
+        }
+        status = narrowed;
+      }
       return Response.json(status, {
         // Matches CACHE_TTL_MS in status_api.ts. Callers poll this on a timer
         // -- besluitbron.nl every four hours -- so there is nothing to gain
