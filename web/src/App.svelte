@@ -18,7 +18,12 @@
   import MotionCard from "./MotionCard.svelte";
   import ReaderLoading from "./ReaderLoading.svelte";
   import SourcePicker from "./SourcePicker.svelte";
-  import { analyticsOptedOut, browserSignalsNoTracking, setAnalyticsOptOut } from "./analytics.ts";
+  import {
+    analyticsOptedOut,
+    browserSignalsNoTracking,
+    setAnalyticsOptOut,
+    trackNavigation,
+  } from "./analytics.ts";
 
   type SearchRouteState = {
     query: string;
@@ -303,6 +308,13 @@
     } else {
       window.history.replaceState(null, "", url);
     }
+    const state = currentRouteState();
+    trackNavigation({
+      searchKey: hasActiveSearchFilters()
+        ? routeStateToSearchParams({ ...state, sort: "", view: "", page: "" }).toString()
+        : "",
+      view: state.view,
+    });
   }
 
   function hasActiveSearchFilters(): boolean {
@@ -2343,7 +2355,8 @@
             pagina, je browser- en apparaattype, je taalinstelling en het land waar je vandaan komt. Er worden geen
             cookies geplaatst en er wordt niets in je browser opgeslagen. Je IP-adres wordt niet bewaard: het wordt
             bij binnenkomst omgerekend tot een code die na een dag (Swetrix) of een maand (Umami) niets meer zegt,
-            en we volgen je niet over andere websites. We gebruiken deze gegevens alleen om geaggregeerde
+            en we volgen je niet over andere websites. Umami telt ook dát je zoekt of een document opent, maar niet
+            wat je zoekt of welk document. We gebruiken deze gegevens alleen om geaggregeerde
             bezoekersrapportages te maken en
             verkopen ze aan niemand door. Wil je niet meegeteld worden, zet de meting dan hieronder uit.
           </p>
