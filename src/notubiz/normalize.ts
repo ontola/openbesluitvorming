@@ -14,6 +14,7 @@ import {
   canonicalOrganizationId,
 } from "../ids.ts";
 import { supplierDateTimeToUtc } from "../util/local_time.ts";
+import { isNotubizVotingItem } from "./votings.ts";
 
 function collectAttachmentIds(
   source: NotubizSourceDefinition,
@@ -128,6 +129,9 @@ export function normalizeNotubizAgendaItems(
 ): MeetingAgendaItem[] {
   return agendaItems
     .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object"))
+    // A vote is an agenda item of its own since API 1.20.0. It is not a point
+    // of the agenda: it belongs to the motion it decided (see votings.ts).
+    .filter((record) => !isNotubizVotingItem(record))
     .flatMap((record) => {
       const id = record.id;
       if (typeof id !== "number" && typeof id !== "string") {
