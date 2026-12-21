@@ -10,7 +10,7 @@ import {
   parseMotionDate,
   tallyVotes,
 } from "../motions/normalize.ts";
-import type { NotubizVotingIndex } from "./votings.ts";
+import { motionKeyOfItem, type NotubizVotingIndex } from "./votings.ts";
 import { normalizeDateTime } from "./normalize.ts";
 import type {
   DocumentEntity,
@@ -33,6 +33,8 @@ const FIELD = {
   date: 15,
   answerDate: 17,
   linkedEvent: 22,
+  /** "Nummer" in Zuid-Holland, where the motion number is not in the title;
+   * elsewhere a case code. */
   caseCode: 24,
   explanation: 35,
   initiator: 36,
@@ -213,7 +215,11 @@ export function normalizeNotubizMotion(
   // Digital votes come from the meeting, not the module item (#452). They are
   // matched on the motion number; the registry's own status stays the
   // primary outcome, the vote's result only fills an empty or unmapped one.
-  const voting = votings?.find({ name, meeting });
+  const voting = votings?.find({
+    key: motionKeyOfItem(name, motionType, textOf(attributes.get(FIELD.caseCode))),
+    meeting,
+    agendaItems: agendaItemIds,
+  });
   const statusResult = normalizeMotionResult(status);
   const result =
     voting?.result && (statusResult === undefined || statusResult === "overig")

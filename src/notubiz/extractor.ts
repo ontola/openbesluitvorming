@@ -264,10 +264,7 @@ export class NotubizMeetingExtractor {
               );
               meetingCount += 1;
               meetingIndex.add(meeting);
-              votingIndex.add(
-                extractNotubizVotings(source, meetingResponse.meeting),
-                meeting.start_date,
-              );
+              votingIndex.add(extractNotubizVotings(source, meetingResponse.meeting));
               if (retainEntities) {
                 meetings.push(meeting);
               }

@@ -966,9 +966,16 @@ imported sources:
   within a source but there is no national register link, and party names vary
   in spelling (`CDA`, `Fractie CDA`, `raadsleden cda`). Roughly 42% of distinct
   party names map to a national party; the remainder are local lists.
-- **Notubiz sources have no per-member votes**, only the outcome and the
-  submitting parties. A few publish a vote breakdown as free text in
-  `vote_summary`, stored verbatim.
+- **Notubiz votes carry no name or party yet.** Where a Notubiz organisation
+  votes digitally (Provinciale Staten of Overijssel, Zuid-Holland and Fryslân
+  since 2023), a motion carries `votes` and `tally` from the vote in its
+  meeting, matched on the motion number. Each vote has `option` and a `voter`
+  id per council membership (`person:notubiz:...:role-<id>`), stable across
+  motions within a term, but no `voter_name`, `group` or `group_name`: Notubiz
+  only resolves memberships with an authenticated call. When the registry
+  leaves the outcome empty, `result` comes from the vote. Other Notubiz
+  sources have only the outcome and the submitting parties; a few publish a
+  vote breakdown as free text in `vote_summary`, stored verbatim.
 - **Not every motion links to a meeting.** `meetingId` is absent when the
   reference could not be resolved; `motion.agenda_item_hint` then holds the
   supplier's raw text.
