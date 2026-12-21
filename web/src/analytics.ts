@@ -128,6 +128,43 @@ export function stopAnalytics(): void {
   tracker = null;
 }
 
+/** Wat er in de app gebeurt, zonder de inhoud: welke zoekvraag of welk
+ * document blijft hier, alleen het soort handeling gaat naar Umami. */
+export type AnalyticsNavigation = {
+  /** Ondoorzichtige sleutel van zoekvraag en filters, alleen om dubbelen te herkennen. */
+  searchKey: string;
+  /** Id van het geopende document, of leeg. */
+  view: string;
+};
+
+let lastNavigation: AnalyticsNavigation = { searchKey: "", view: "" };
+
+/**
+ * Alle zoekstatus staat in de querystring, en die gaat bewust niet naar Umami
+ * (`data-exclude-search`). Voor Umami blijft de URL dus "/", en telt een
+ * bezoek als één paginaweergave: een bounce, ook als iemand tien keer zoekt.
+ * Daarom sturen we bij een nieuwe zoekopdracht of een geopend document een
+ * event zonder inhoud. Bladeren binnen een document telt niet.
+ */
+export function trackNavigation(next: AnalyticsNavigation): void {
+  const previous = lastNavigation;
+  lastNavigation = next;
+  if (!running) {
+    return;
+  }
+  let event: string | null = null;
+  if (next.view && next.view !== previous.view) {
+    event = "open-document";
+  } else if (!next.view && next.searchKey && next.searchKey !== previous.searchKey) {
+    event = "search";
+  }
+  if (!event) {
+    return;
+  }
+  const umami = (window as unknown as { umami?: { track: (name: string) => unknown } }).umami;
+  umami?.track(event);
+}
+
 export function setAnalyticsOptOut(optOut: boolean): void {
   try {
     if (optOut) {
