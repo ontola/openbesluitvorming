@@ -4,7 +4,13 @@ import {
   canonicalMotionId,
   canonicalOrganizationId,
 } from "../ids.ts";
-import { type MeetingIndex, normalizeMotionResult, parseMotionDate } from "../motions/normalize.ts";
+import {
+  type MeetingIndex,
+  normalizeMotionResult,
+  parseMotionDate,
+  tallyVotes,
+} from "../motions/normalize.ts";
+import { motionKeyOfItem, type NotubizVotingIndex } from "./votings.ts";
 import { normalizeDateTime } from "./normalize.ts";
 import type {
   DocumentEntity,
@@ -27,6 +33,8 @@ const FIELD = {
   date: 15,
   answerDate: 17,
   linkedEvent: 22,
+  /** "Nummer" in Zuid-Holland, where the motion number is not in the title;
+   * elsewhere a case code. */
   caseCode: 24,
   explanation: 35,
   initiator: 36,
@@ -165,6 +173,7 @@ export function normalizeNotubizMotion(
   module: NotubizModule,
   item: NotubizModuleItem,
   meetings?: MeetingIndex,
+  votings?: NotubizVotingIndex,
 ): MotionEntity {
   const attributes = attributesById(item);
   const name = textOf(attributes.get(FIELD.title)) ?? `${module.name} ${item.id}`;
@@ -203,6 +212,20 @@ export function normalizeNotubizMotion(
     canonicalDocumentId(source, id),
   );
 
+  // Digital votes come from the meeting, not the module item (#452). They are
+  // matched on the motion number; the registry's own status stays the
+  // primary outcome, the vote's result only fills an empty or unmapped one.
+  const voting = votings?.find({
+    key: motionKeyOfItem(name, motionType, textOf(attributes.get(FIELD.caseCode))),
+    meeting,
+    agendaItems: agendaItemIds,
+  });
+  const statusResult = normalizeMotionResult(status);
+  const result =
+    voting?.result && (statusResult === undefined || statusResult === "overig")
+      ? voting.result
+      : statusResult;
+
   return {
     id: canonicalMotionId(source, item.id),
     type: "Motion",
@@ -210,15 +233,17 @@ export function normalizeNotubizMotion(
     classification: [module.name],
     motion_type: motionType,
     status,
-    result: normalizeMotionResult(status),
+    result,
     date,
     description: textOf(attributes.get(FIELD.explanation)),
     proposers: proposers.length > 0 ? proposers : undefined,
     co_proposers: coProposers.length > 0 ? coProposers : undefined,
     parties: parties.length > 0 ? parties : undefined,
-    // Notubiz publishes no per-member breakdown; where a municipality records
-    // one it is prose in a text field, carried in vote_summary instead.
+    // Where a municipality records a breakdown as prose in a text field, it is
+    // carried in vote_summary; digital votes come from the meeting below.
     vote_summary: pickVoteSummary(attributes),
+    votes: voting && voting.votes.length > 0 ? voting.votes : undefined,
+    tally: voting ? tallyVotes(voting.votes) : undefined,
     meeting,
     agenda_item: agendaItem,
     agenda_item_hint: meeting

@@ -6,6 +6,7 @@ import type {
 } from "../types.ts";
 
 const DEFAULT_QUERY = "format=json&version=1.17.0";
+const MEETING_DETAIL_VERSION = "1.20.0";
 const MAX_RETRIES = 3;
 const RETRY_DELAY_MS = 300;
 // Cap each HTTP call so a hung connection can't wedge an ingest slot.
@@ -288,8 +289,13 @@ export class NotubizClient {
     );
   }
 
+  /** Meeting detail, asked in API 1.20.0: from that version on it carries the
+   * digital votes as agenda items of `type: "voting"` (#452). The rest of the
+   * API stays on DEFAULT_QUERY's version until its shape has been compared. */
   async getMeeting(meetingId: number): Promise<unknown> {
-    return await fetchJson(buildUrl(`events/meetings/${meetingId}`));
+    return await fetchJson(
+      buildUrl(`events/meetings/${meetingId}`, { version: MEETING_DETAIL_VERSION }),
+    );
   }
 
   /** An assembly is an evening with several meetings under it (Castricum's

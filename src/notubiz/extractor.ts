@@ -16,6 +16,7 @@ import { storeTranscript } from "../recordings/storage.ts";
 import { createUnmappedStatusReporter, MeetingIndex } from "../motions/normalize.ts";
 import { ObjectStorageClient } from "../storage/s3.ts";
 import { mapLimit } from "../util/map_limit.ts";
+import { extractNotubizVotings, NotubizVotingIndex } from "./votings.ts";
 import { splitDateRange } from "../util/date_range.ts";
 import type {
   EntityCommitEvent,
@@ -170,6 +171,7 @@ export class NotubizMeetingExtractor {
     const chunks = splitDateRange(dateFrom, dateTo, chunkMonths);
     const storage = await this.storageProvider();
     const meetingIndex = new MeetingIndex();
+    const votingIndex = new NotubizVotingIndex();
     const meetingConcurrency = Number(
       Deno.env.get("WOOZI_MEETING_CONCURRENCY") ?? `${DEFAULT_MEETING_CONCURRENCY}`,
     );
@@ -262,6 +264,7 @@ export class NotubizMeetingExtractor {
               );
               meetingCount += 1;
               meetingIndex.add(meeting);
+              votingIndex.add(extractNotubizVotings(source, meetingResponse.meeting));
               if (retainEntities) {
                 meetings.push(meeting);
               }
@@ -408,6 +411,7 @@ export class NotubizMeetingExtractor {
 
       await this.extractMotions(source, dateFrom, dateTo, {
         meetingIndex,
+        votingIndex,
         registerIssue,
         onMotion: async (motion, motionDocuments) => {
           motionCount += 1;
@@ -523,6 +527,7 @@ export class NotubizMeetingExtractor {
     dateTo: string,
     context: {
       meetingIndex: MeetingIndex;
+      votingIndex?: NotubizVotingIndex;
       registerIssue: (issue: ExtractionIssue) => Promise<void>;
       onMotion: (motion: MotionEntity, documents: DocumentEntity[]) => Promise<void>;
       onRegisterDocuments: (documents: DocumentEntity[]) => Promise<void>;
@@ -570,7 +575,13 @@ export class NotubizMeetingExtractor {
           continue;
         }
         if (isMotionModule(module)) {
-          const motion = normalizeNotubizMotion(source, module, item, context.meetingIndex);
+          const motion = normalizeNotubizMotion(
+            source,
+            module,
+            item,
+            context.meetingIndex,
+            context.votingIndex,
+          );
           reportUnmappedStatus(motion.status);
           await context.onMotion(motion, normalizeNotubizMotionDocuments(source, motion, item));
         } else {

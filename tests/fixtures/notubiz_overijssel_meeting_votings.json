@@ -1,0 +1,501 @@
+{
+  "meeting": {
+    "organisation": {
+      "id": 1750,
+      "self": "api.notubiz.nl/organisations/1750"
+    },
+    "gremium": {
+      "id": 2229,
+      "self": "api.notubiz.nl/organisations/1750/gremia/2229"
+    },
+    "module_items": [],
+    "parent": null,
+    "documents": [],
+    "folders": [],
+    "id": 1394807,
+    "self": "api.notubiz.nl/events/meetings/1394807",
+    "type": "meeting",
+    "permission_group": "public",
+    "body": "council",
+    "confidential": 0,
+    "announcement": true,
+    "canceled": false,
+    "inactive": false,
+    "creation_date": "2025-08-13 16:21:44",
+    "last_modified": "2026-12-10 10:47:52",
+    "order": null,
+    "live": false,
+    "archive_state": "unarchived",
+    "archive_state_last_modified": null,
+    "allow_subscriptions": false,
+    "subscriptions": [],
+    "url": "https://overijssel.notubiz.nl/vergadering/1394807/Provinciale+Staten",
+    "salutation": null,
+    "template": false,
+    "attributes": [
+      {
+        "id": 1,
+        "reference_model": null,
+        "value": "Provinciale Staten"
+      },
+      {
+        "id": 50,
+        "reference_model": null,
+        "value": "Statenzaal"
+      }
+    ],
+    "plannings": [
+      {
+        "start_date": "2026-12-09 14:00:00",
+        "end_date": null
+      }
+    ],
+    "agenda_items": [
+      {
+        "parent": null,
+        "meeting": {
+          "id": 1394807,
+          "self": "api.notubiz.nl/events/meetings/1394807"
+        },
+        "type_data": {
+          "self": "api.notubiz.nl/agenda_items/agenda_points/10679085",
+          "heading": false,
+          "title_prefix": "4",
+          "attributes": [
+            {
+              "id": 1,
+              "reference_model": null,
+              "preview": false,
+              "value": "Ingekomen stukken, toezeggingen en moties"
+            }
+          ]
+        },
+        "agenda_items": [],
+        "module_items": [],
+        "id": 10679085,
+        "type": "agenda_point",
+        "order": 4,
+        "start_offset": "3042",
+        "end_offset": "3236",
+        "start_date": null,
+        "end_date": null,
+        "confidential": 0,
+        "permission_group": "public",
+        "last_modified": "2026-12-07 20:55:55",
+        "documents": [
+          {
+            "self": "api.notubiz.nl/document/17866312",
+            "url": "https://overijssel.notubiz.nl/modules/1/Ingekomen%20stukken",
+            "title": "Ingekomen stukken (periode 5 november 2026 t/m 3 december 2026)",
+            "description": "",
+            "date": "",
+            "case_code": "",
+            "policy_field": "",
+            "category": "",
+            "id": 17866312,
+            "confidential": 0,
+            "publication_date": "2026-12-21",
+            "last_modified": "2026-12-03 10:07:48",
+            "version": 2,
+            "types": [
+              {
+                "id": 111,
+                "value": "Link"
+              }
+            ],
+            "versions": [
+              {
+                "type": "link",
+                "mime_type": "directory",
+                "url": "https://overijssel.notubiz.nl/modules/1/Ingekomen%20stukken",
+                "id": 2
+              }
+            ],
+            "connections": []
+          }
+        ]
+      },
+      {
+        "parent": null,
+        "meeting": {
+          "id": 1394807,
+          "self": "api.notubiz.nl/events/meetings/1394807"
+        },
+        "type_data": {
+          "self": "api.notubiz.nl/agenda_items/agenda_points/10703404",
+          "heading": false,
+          "title_prefix": "6",
+          "attributes": [
+            {
+              "id": 1,
+              "reference_model": null,
+              "preview": false,
+              "value": "Statenvoorstel bij Rekenkamerrapport Uitbreiding, bescherming en revitalisering; bomen en bos in Overijssel"
+            },
+            {
+              "id": 24,
+              "reference_model": null,
+              "preview": false,
+              "value": "PS26-000926"
+            }
+          ]
+        },
+        "documents": [],
+        "id": 10703404,
+        "type": "agenda_point",
+        "order": 10,
+        "start_offset": "3436",
+        "end_offset": "7467",
+        "start_date": null,
+        "end_date": null,
+        "confidential": 0,
+        "permission_group": "public",
+        "last_modified": "2026-12-07 16:29:48",
+        "agenda_items": [
+          {
+            "parent": {
+              "id": 10703404,
+              "self": "api.notubiz.nl/agenda_items/10703404"
+            },
+            "meeting": {
+              "id": 1394807,
+              "self": "api.notubiz.nl/events/meetings/1394807"
+            },
+            "type_data": {
+              "report": "",
+              "department": "",
+              "comment": "",
+              "completion_description": "",
+              "completion_period_description": "",
+              "completion_date": "",
+              "evaluation_date": "",
+              "self": "api.notubiz.nl/agenda_items/votings/10881445",
+              "voting_id": 428214,
+              "title": "PS26-A76 Bomen en bos (JA21 e.a.)",
+              "description": null,
+              "portfolio_manager": null,
+              "case_code": null,
+              "voting_type": null,
+              "voting_result": "rejected",
+              "votes": [
+                {
+                  "role_id": 107656,
+                  "vote": "against"
+                },
+                {
+                  "role_id": 130380,
+                  "vote": "against"
+                },
+                {
+                  "role_id": 173655,
+                  "vote": "against"
+                },
+                {
+                  "role_id": 236049,
+                  "vote": "against"
+                },
+                {
+                  "role_id": 237911,
+                  "vote": "against"
+                },
+                {
+                  "role_id": 190166,
+                  "vote": "against"
+                }
+              ]
+            },
+            "documents": [],
+            "agenda_items": [],
+            "module_items": [],
+            "id": 10881445,
+            "type": "voting",
+            "order": 1,
+            "start_offset": null,
+            "end_offset": null,
+            "start_date": null,
+            "end_date": null,
+            "confidential": 0,
+            "permission_group": "public",
+            "last_modified": "2026-12-09 22:30:56"
+          },
+          {
+            "parent": {
+              "id": 10703404,
+              "self": "api.notubiz.nl/agenda_items/10703404"
+            },
+            "meeting": {
+              "id": 1394807,
+              "self": "api.notubiz.nl/events/meetings/1394807"
+            },
+            "type_data": {
+              "report": "",
+              "department": "",
+              "comment": "",
+              "completion_description": "",
+              "completion_period_description": "",
+              "completion_date": "",
+              "evaluation_date": "",
+              "self": "api.notubiz.nl/agenda_items/votings/10881444",
+              "voting_id": 428213,
+              "title": "Statenvoorstel bij Rekenkamerrapport Uitbreiding, bescherming en revitalisering; bomen \nen bos in Overijssel",
+              "description": null,
+              "portfolio_manager": null,
+              "case_code": null,
+              "voting_type": null,
+              "voting_result": "adopted",
+              "votes": [
+                {
+                  "role_id": 107656,
+                  "vote": "in_favor"
+                },
+                {
+                  "role_id": 130380,
+                  "vote": "in_favor"
+                },
+                {
+                  "role_id": 173655,
+                  "vote": "in_favor"
+                },
+                {
+                  "role_id": 236049,
+                  "vote": "in_favor"
+                },
+                {
+                  "role_id": 237911,
+                  "vote": "in_favor"
+                },
+                {
+                  "role_id": 190166,
+                  "vote": "in_favor"
+                }
+              ]
+            },
+            "documents": [],
+            "agenda_items": [],
+            "module_items": [],
+            "id": 10881444,
+            "type": "voting",
+            "order": 2,
+            "start_offset": null,
+            "end_offset": null,
+            "start_date": null,
+            "end_date": null,
+            "confidential": 0,
+            "permission_group": "public",
+            "last_modified": "2026-12-09 22:30:56"
+          },
+          {
+            "parent": {
+              "id": 10703404,
+              "self": "api.notubiz.nl/agenda_items/10703404"
+            },
+            "meeting": {
+              "id": 1394807,
+              "self": "api.notubiz.nl/events/meetings/1394807"
+            },
+            "type_data": {
+              "report": "",
+              "department": "",
+              "comment": "",
+              "completion_description": "",
+              "completion_period_description": "",
+              "completion_date": "",
+              "evaluation_date": "",
+              "self": "api.notubiz.nl/agenda_items/votings/10881447",
+              "voting_id": 428216,
+              "title": "PS26-M115 Geen bos tegen wil van gemeenten (FVD e.a.)",
+              "description": null,
+              "portfolio_manager": null,
+              "case_code": null,
+              "voting_type": null,
+              "voting_result": "rejected",
+              "votes": [
+                {
+                  "role_id": 107656,
+                  "vote": "against"
+                },
+                {
+                  "role_id": 130380,
+                  "vote": "against"
+                },
+                {
+                  "role_id": 173655,
+                  "vote": "against"
+                },
+                {
+                  "role_id": 236049,
+                  "vote": "against"
+                },
+                {
+                  "role_id": 237911,
+                  "vote": "against"
+                },
+                {
+                  "role_id": 190166,
+                  "vote": "against"
+                }
+              ]
+            },
+            "documents": [],
+            "agenda_items": [],
+            "module_items": [],
+            "id": 10881447,
+            "type": "voting",
+            "order": 4,
+            "start_offset": null,
+            "end_offset": null,
+            "start_date": null,
+            "end_date": null,
+            "confidential": 0,
+            "permission_group": "public",
+            "last_modified": "2026-12-09 22:30:56"
+          },
+          {
+            "parent": {
+              "id": 10703404,
+              "self": "api.notubiz.nl/agenda_items/10703404"
+            },
+            "meeting": {
+              "id": 1394807,
+              "self": "api.notubiz.nl/events/meetings/1394807"
+            },
+            "type_data": {
+              "report": "",
+              "department": "",
+              "comment": "",
+              "completion_description": "",
+              "completion_period_description": "",
+              "completion_date": "",
+              "evaluation_date": "",
+              "self": "api.notubiz.nl/agenda_items/votings/10881448",
+              "voting_id": 428217,
+              "title": "PS26-M116 Doelstelling uitbreiding bos bijstellen naar een realistisch aantal ha (SGP e.a.) versie 2",
+              "description": null,
+              "portfolio_manager": null,
+              "case_code": null,
+              "voting_type": null,
+              "voting_result": "adopted",
+              "votes": [
+                {
+                  "role_id": 107656,
+                  "vote": "against"
+                },
+                {
+                  "role_id": 130380,
+                  "vote": "against"
+                },
+                {
+                  "role_id": 173655,
+                  "vote": "in_favor"
+                },
+                {
+                  "role_id": 236049,
+                  "vote": "in_favor"
+                },
+                {
+                  "role_id": 237911,
+                  "vote": "in_favor"
+                },
+                {
+                  "role_id": 190166,
+                  "vote": "against"
+                }
+              ]
+            },
+            "documents": [],
+            "agenda_items": [],
+            "module_items": [],
+            "id": 10881448,
+            "type": "voting",
+            "order": 5,
+            "start_offset": null,
+            "end_offset": null,
+            "start_date": null,
+            "end_date": null,
+            "confidential": 0,
+            "permission_group": "public",
+            "last_modified": "2026-12-09 22:30:56"
+          },
+          {
+            "parent": {
+              "id": 10703404,
+              "self": "api.notubiz.nl/agenda_items/10703404"
+            },
+            "meeting": {
+              "id": 1394807,
+              "self": "api.notubiz.nl/events/meetings/1394807"
+            },
+            "type_data": {
+              "report": "",
+              "department": "",
+              "comment": "",
+              "completion_description": "",
+              "completion_period_description": "",
+              "completion_date": "",
+              "evaluation_date": "",
+              "self": "api.notubiz.nl/agenda_items/votings/10881449",
+              "voting_id": 428218,
+              "title": "PS26-M117 Zuinig op bestaand bos (SP)",
+              "description": null,
+              "portfolio_manager": null,
+              "case_code": null,
+              "voting_type": null,
+              "voting_result": "rejected",
+              "votes": [
+                {
+                  "role_id": 107656,
+                  "vote": "in_favor"
+                },
+                {
+                  "role_id": 130380,
+                  "vote": "in_favor"
+                },
+                {
+                  "role_id": 173655,
+                  "vote": "against"
+                },
+                {
+                  "role_id": 236049,
+                  "vote": "against"
+                },
+                {
+                  "role_id": 237911,
+                  "vote": "against"
+                },
+                {
+                  "role_id": 190166,
+                  "vote": "in_favor"
+                }
+              ]
+            },
+            "documents": [],
+            "agenda_items": [],
+            "module_items": [],
+            "id": 10881449,
+            "type": "voting",
+            "order": 6,
+            "start_offset": null,
+            "end_offset": null,
+            "start_date": null,
+            "end_date": null,
+            "confidential": 0,
+            "permission_group": "public",
+            "last_modified": "2026-12-09 22:30:56"
+          }
+        ],
+        "module_items": [
+          {
+            "id": 1237057,
+            "self": "api.notubiz.nl/modules/0/items/1237057",
+            "field_id": 54
+          },
+          {
+            "id": 1237207,
+            "self": "api.notubiz.nl/modules/0/items/1237207",
+            "field_id": 54
+          }
+        ]
+      }
+    ]
+  }
+}
