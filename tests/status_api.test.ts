@@ -2,7 +2,7 @@ import { __test__ } from "../web/status_api.ts";
 import type { SourceStatus, StatusResponse, SupplierStatus } from "../src/types.ts";
 import type { SourceRunStatus, SupplierRunWindow } from "../src/ops/store.ts";
 
-const { buildStatusResponse, sanitizeErrorMessage } = __test__;
+const { buildStatusResponse, filterStatusBySource, sanitizeErrorMessage } = __test__;
 
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) {
@@ -374,4 +374,32 @@ Deno.test("a discontinued organization is not counted against its source system"
     stillRunning,
     "a supplier is not marked short for organizations that no longer exist",
   );
+});
+
+Deno.test("?source= narrows the answer to one source and its supplier (#449)", () => {
+  const response = build({
+    sources: [
+      {
+        sourceKey: "weesp",
+        supplier: "notubiz",
+        lastRunAt: hoursAgo(12),
+        lastRunStatus: "failed",
+        lastErrorMessage: "no meetings found",
+        lastSuccessAt: hoursAgo(40_000),
+      },
+    ],
+  });
+  const weesp = source(response, "weesp");
+
+  const narrowed = filterStatusBySource(response, "weesp");
+  assert(narrowed, "a catalog key is found");
+  assertEquals(narrowed.sources, [weesp], "only that source, with the same fields");
+  assertEquals(
+    narrowed.suppliers.map((row) => row.supplier),
+    [weesp.supplier],
+    "and only its supplier",
+  );
+  assertEquals(narrowed.generatedAt, response.generatedAt, "the envelope is kept");
+  assertEquals(filterStatusBySource(response, "Weesp"), null, "keys are case sensitive");
+  assertEquals(filterStatusBySource(response, "nergens"), null, "an unknown key is null");
 });

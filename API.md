@@ -146,7 +146,7 @@ added as needed; an existing one is not renamed or removed without a note here.
 | Code | Status | Meaning |
 |------|--------|---------|
 | `unknown_entity_type` | 400 | `entityType` is not one of the four documented values |
-| `unknown_organization` | 400 | `organization` is not a key from `/api/sources` |
+| `unknown_organization` | 400 | `organization` (search) or `source` (status) is not a key from `/api/sources` |
 | `unknown_sort` | 400 | `sort` is not one of the four documented orders |
 | `invalid_date` | 400 | `dateFrom` or `dateTo` is not a bare `YYYY-MM-DD` calendar date |
 | `invalid_limit` | 400 | `limit` is not an integer, or is below 1 |
@@ -375,7 +375,17 @@ Lists all configured data sources.
 How current our data is, for every organization and every source system, in a
 single call. Built for status dashboards: there is no need to ask 330 times.
 
-No parameters. Cached for 10 minutes.
+Cached for 10 minutes.
+
+**Parameters:**
+
+| Parameter | Description |
+|-----------|-------------|
+| `source` | Optional. One `sourceKey` (the same keys as `/api/search?organization=` and `/api/sources`, case sensitive). The answer then holds only that source in `sources` and only its supplier in `suppliers`, with the same fields; about 2 kB instead of 400. An unknown key returns `400 unknown_organization`. |
+
+```
+GET /api/status?source=utrecht
+```
 
 **Response:**
 

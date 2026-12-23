@@ -301,4 +301,32 @@ export async function getStatus(windowHours = DEFAULT_WINDOW_HOURS): Promise<Sta
   return inFlight;
 }
 
-export const __test__ = { buildStatusResponse, sanitizeErrorMessage, DEFAULT_WINDOW_HOURS };
+/**
+ * The status of one source, for a caller that follows a single organization
+ * (#449): the full answer is over 400 kB to read one row. Narrows the cached
+ * response rather than computing a separate one, so there is still one
+ * aggregation per cache period however many keys are asked for. The supplier
+ * of that source stays in, since a supplier that is down explains a failing
+ * source. `null` when the key is not in the catalog.
+ */
+export function filterStatusBySource(
+  status: StatusResponse,
+  sourceKey: string,
+): StatusResponse | null {
+  const source = status.sources.find((row) => row.sourceKey === sourceKey);
+  if (!source) {
+    return null;
+  }
+  return {
+    ...status,
+    suppliers: status.suppliers.filter((row) => row.supplier === source.supplier),
+    sources: [source],
+  };
+}
+
+export const __test__ = {
+  buildStatusResponse,
+  filterStatusBySource,
+  sanitizeErrorMessage,
+  DEFAULT_WINDOW_HOURS,
+};
