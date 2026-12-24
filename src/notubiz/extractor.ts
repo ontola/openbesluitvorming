@@ -412,6 +412,7 @@ export class NotubizMeetingExtractor {
       await this.extractMotions(source, dateFrom, dateTo, {
         meetingIndex,
         votingIndex,
+        chunks,
         registerIssue,
         onMotion: async (motion, motionDocuments) => {
           motionCount += 1;
@@ -528,6 +529,8 @@ export class NotubizMeetingExtractor {
     context: {
       meetingIndex: MeetingIndex;
       votingIndex?: NotubizVotingIndex;
+      /** The run's date chunks; the whole window when absent. */
+      chunks?: Array<[string, string]>;
       registerIssue: (issue: ExtractionIssue) => Promise<void>;
       onMotion: (motion: MotionEntity, documents: DocumentEntity[]) => Promise<void>;
       onRegisterDocuments: (documents: DocumentEntity[]) => Promise<void>;
@@ -552,12 +555,21 @@ export class NotubizMeetingExtractor {
     for (const module of modules.filter((m) => isMotionModule(m) || isRegisterModule(m))) {
       let items: NotubizModuleItem[];
       try {
-        items = await this.client.listModuleItems(
-          source.notubizOrganizationId,
-          module.id,
-          dateFrom,
-          dateTo,
-        );
+        // In the same date chunks as the meetings: a four-year window in one
+        // request answered 504 for Zuid-Holland and Overijssel and left the
+        // run without a single motion (#458).
+        const byId = new Map<number, NotubizModuleItem>();
+        for (const [chunkFrom, chunkTo] of context.chunks ?? [[dateFrom, dateTo]]) {
+          for (const item of await this.client.listModuleItems(
+            source.notubizOrganizationId,
+            module.id,
+            chunkFrom,
+            chunkTo,
+          )) {
+            byId.set(item.id, item);
+          }
+        }
+        items = [...byId.values()];
       } catch (error) {
         await context.registerIssue({
           severity: "warning",

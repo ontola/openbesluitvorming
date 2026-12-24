@@ -74,6 +74,10 @@ Deno.test("motion keys are read from the three provinces' title formats", () => 
   assertEquals(motionKeyOf("PS26-M115 Geen bos tegen wil van gemeenten (FVD e.a.)"), "M:115", "M");
   assertEquals(motionKeyOf("PS26-A83 Iets versie 2"), "A:83", "A");
   assertEquals(motionKeyOf("PS26-MV27 Vreemd"), "MV:27", "MV");
+  // Overijssel before April 2026, numbered per meeting.
+  assertEquals(motionKeyOf("M3 Realistischer begroten (JA21) | INGETROKKEN"), "M:3", "bare M");
+  assertEquals(motionKeyOf("MV2 Vaarsnelheden Kanaal Almelo-De Haandrik (PVV)"), "MV:2", "bare MV");
+  assertEquals(motionKeyOf("Mobiliteitsvisie 2030"), undefined, "a word is not a number");
   assertEquals(
     motionKeyOf("PS26-M_ Zuinig op bestaand bos (SP) | AANGEKONDIGD"),
     undefined,
@@ -240,4 +244,37 @@ Deno.test("duplicate and per-agenda-item numbers resolve to the deciding vote", 
     undefined,
     "ambiguous across agenda items: no match",
   );
+});
+
+Deno.test("a run reads module items per date chunk and attaches the meeting's votes (#458)", async () => {
+  const { NotubizMeetingExtractor } = await import("../src/notubiz/extractor.ts");
+  const moduleCalls: Array<[string, string]> = [];
+  const extractor = new NotubizMeetingExtractor(
+    {
+      getOrganizationAttributes: async () => ({ attributes: {} }),
+      listEvents: async (_org: number, from: string) => ({
+        events:
+          from <= "2026-12-09" && from > "2026-09-01"
+            ? [{ id: 1394807, type: "meeting", permission_group: "public" }]
+            : [],
+        pagination: { has_more_pages: false },
+      }),
+      getMeeting: async () => rawResponse,
+      listMedia: async () => [],
+      listModules: async () => [motionModule],
+      listModuleItems: async (_org: number, _module: number, from: string, to: string) => {
+        moduleCalls.push([from, to]);
+        return from <= "2026-12-09" && to >= "2026-12-09"
+          ? [moduleItem(1237207, "PS26-M116 Doelstelling | AANGENOMEN", 10703404)]
+          : [];
+      },
+      downloadDocument: async () => new TextEncoder().encode("Ingekomen stukken."),
+    } as never,
+    async () => undefined,
+  );
+
+  const extraction = await extractor.extractForDateRange(source, "2026-01-01", "2026-12-24");
+  assertEquals(moduleCalls.length, 4, "a year in four quarterly requests, not one");
+  const motion = extraction.motions?.find((entity) => entity.id.endsWith(":1237207"));
+  assertEquals(motion?.tally, { in_favour: 3, against: 3 }, "the motion carries its vote");
 });
