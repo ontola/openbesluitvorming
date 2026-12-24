@@ -26,6 +26,7 @@ const PAGES = [
   { name: "search-results", path: "/?query=begroting" },
   { name: "search-empty", path: "/?query=zzzgeenresultaat" },
   { name: "document-reader", path: "/?query=begroting&view=a11y-doc-1" },
+  { name: "feedback", path: "/", open: ".feedback-button" },
   { name: "api-docs", path: "/docs/api" },
   { name: "migration-guide", path: "/docs/migration-guide" },
 ];
@@ -110,6 +111,9 @@ async function startServer() {
 }
 
 async function mockApi(page) {
+  await page.route("**/meldingen/status", (route) =>
+    route.fulfill({ json: { feedback: true, version: "0000000" } }),
+  );
   await page.route("**/api/stats", (route) => route.fulfill({ json: STATS }));
   await page.route("**/api/entities/a11y-doc-1", (route) =>
     route.fulfill({ json: DOCUMENT_DETAIL }),
@@ -143,6 +147,10 @@ try {
     const page = await context.newPage();
     await mockApi(page);
     await page.goto(`${server.baseUrl}${target.path}`, { waitUntil: "networkidle" });
+    if (target.open) {
+      await page.click(target.open);
+      await page.locator("dialog[open] textarea").waitFor();
+    }
     const { violations } = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
     await context.close();
 

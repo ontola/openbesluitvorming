@@ -1073,6 +1073,20 @@ Satellite nodes (extraction workers, ori3) run a hostmetrics-only collector
 visible in SigNoz's Infrastructure view. New extraction hosts get it from
 cloud-init when `TF_VAR_signoz_ingestion_key` is set at apply time.
 
+### Errors and feedback (Sentry)
+
+Uncaught errors, 5xx answers, browser errors and the feedback form go to the
+Sentry project `openbesluitvorming`, sent by the web and worker containers
+(`src/error_reporting.ts`). Set `WOOZI_SENTRY_DSN` in `/opt/woozi/.env` and
+recreate both containers to turn it on; empty turns it off, and the feedback
+form then points to GitHub. `/meldingen/status` says which it is.
+
+After turning it on, check both routes once: send a message through the
+feedback button, and run
+`dispatchEvent(new ErrorEvent("error", { error: ... }))` with an error raised
+from a script of the site. A repeat of the same error is sent at most once a
+minute.
+
 ## Known Operational Notes
 
 - interrupted imports can leave stale run-state unless reconciled on startup

@@ -2384,6 +2384,13 @@
             wie we moeten waarschuwen bij wijzigingen. Na die dag is de code niet meer terug te leiden tot een
             IP-adres. Deze gegevens bewaren we 15 dagen bij onze monitoringdienst SigNoz, in de EU.
           </p>
+          <p>
+            Gaat er in de site iets mis, dan stuurt je browser een foutmelding naar onze server: de technische
+            omschrijving, het soort scherm, je browser en je besturingssysteem. Heb je de meting hierboven uitgezet,
+            dan gebeurt dat niet. Met de feedbackknop stuur je je bericht en, als je dat invult, je e-mailadres; het
+            formulier laat zien wat er verder meegaat. Foutmeldingen en feedback verwerken we bij Sentry. Je IP-adres,
+            je zoekvraag en het document dat je open hebt sturen we niet mee.
+          </p>
 
           <h2>Disclaimer</h2>
           <p>

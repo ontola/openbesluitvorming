@@ -219,6 +219,12 @@ Current implemented slices:
   worker skips them and `scripts/ops_host_agent.py` (a systemd timer on the
   host) runs them; no container gets the Docker socket. See deployment.md,
   "Ops Endpoint".
+- Errors and feedback go to Sentry (project `openbesluitvorming`) through our
+  own server, without an SDK: `src/error_reporting.ts` sends, `web/reports.ts`
+  receives `/meldingen/*` from the browser. Off while `WOOZI_SENTRY_DSN` is
+  empty. Never add an IP address, a URL with parameters, a search query or an
+  entity id: an error whose text can repeat the query is reported with
+  `withMessage: false`. SigNoz stays the place for traces and logs.
 - The admin dashboard polls every 5s. Any per-run work it does (e.g. fetching run detail) multiplies by the number of visible runs — keep the dashboard cheap so it doesn't starve the single-threaded `openbesluitvorming` process and slow down user searches.
 
 ### iBabs specifics
