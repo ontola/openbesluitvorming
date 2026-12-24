@@ -97,11 +97,15 @@ export function motionKeyOf(title: string | undefined): MotionKey | undefined {
   // An optional agenda number in front ("06 Moasje 01"), then the word, then
   // the number, bare or in parentheses.
   const worded = text.match(
-    /^(?:\d{1,3}\s+)?(motie|moasje|amendement|amendemint)\s*\(?\s*0*(\d{1,5})\s*\)?(?=$|[\s:,.\-–(])/i,
+    /^(?:\d{1,3}\s+)?(motie|moasje|amendement|amendemint)\s*\(?\s*(MV|M|A)?0*(\d{1,5})\s*\)?(?=$|[\s:,.\-–(])/i,
   );
   if (worded) {
-    const kind = kindOf(worded[1]);
-    return kind ? `${kind}:${Number(worded[2])}` : undefined;
+    // Overijssel 2023 to 2025 names the code in the vote: "Motie (M1): ...",
+    // "Motie M1: ...", "Motie (MV1) ...", "Amendement (A1): ...". The code
+    // decides the kind there, so a motie vreemd matches its "MV1" item.
+    const code = worded[2]?.toUpperCase();
+    const kind = code === "MV" || code === "M" || code === "A" ? code : kindOf(worded[1]);
+    return kind ? `${kind}:${Number(worded[3])}` : undefined;
   }
   return undefined;
 }
