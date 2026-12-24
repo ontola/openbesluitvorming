@@ -5,7 +5,7 @@
 - Vergaderingen zijn gekoppeld aan documenten voor context, losse agendapunten zichtbaar.
 - **Moties en amendementen** met hun uitslag, en waar de raad digitaal stemt de stem van elk raadslid met fractie.
 - **Gesproken woord**: video- en audioregistraties met hoofdstukken per agendapunt en, waar de leverancier die publiceert, het transcript — doorzoekbaar op wat er gezegd is.
-- Importeert dagelijks uit verschillende vergadersoftware (Notubiz, Ibabs, GemeenteOplossingen, Parlaeus)
+- Importeert dagelijks uit verschillende vergadersoftware (Notubiz, Ibabs, GemeenteOplossingen, Parlaeus), en uit elk systeem met een ODS-eventfeed
 
 OpenBesluitvorming is de vervanger van [OpenRaadsinformatie](https://github.com/openstate/open-raadsinformatie/).
 

@@ -379,7 +379,13 @@ export interface ExtractionIssue {
 }
 
 export type OrganizationType = "gemeente" | "provincie" | "waterschap";
-export type Supplier = "notubiz" | "ibabs" | "gemeenteoplossingen" | "parlaeus" | "allmanak";
+export type Supplier =
+  | "notubiz"
+  | "ibabs"
+  | "gemeenteoplossingen"
+  | "parlaeus"
+  | "ods"
+  | "allmanak";
 
 export interface SourceDefinitionBase {
   key: string;
@@ -489,11 +495,22 @@ export interface ParlaeusSourceDefinition extends SourceDefinitionBase {
   sessionId: string;
 }
 
+/** An organisation whose source system offers an ODS Open Raadsinformatie
+ * event feed (`/snapshot` and `/feed` with a cursor, 0.0.3). We read the
+ * feed instead of a supplier API (src/ods/). Declared per deployment in
+ * `WOOZI_ODS_SOURCES`, not in the ORI catalog. */
+export interface OdsSourceDefinition extends SourceDefinitionBase {
+  supplier: "ods";
+  /** The feed's service document, which names `feedUrl` and `snapshotUrl`. */
+  serviceUrl: string;
+}
+
 export type SourceDefinition =
   | NotubizSourceDefinition
   | IbabsSourceDefinition
   | GemeenteOplossingenSourceDefinition
-  | ParlaeusSourceDefinition;
+  | ParlaeusSourceDefinition
+  | OdsSourceDefinition;
 
 export interface SourceCatalogEntry extends SourceDefinitionBase {
   sourceRef: string;

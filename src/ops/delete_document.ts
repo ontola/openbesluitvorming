@@ -56,6 +56,7 @@ function deleteMarker(
   entityId: string,
   parentId: string | null,
   kind: DeleteMarkerKind = "takedown",
+  entityType?: string,
 ): QuickwitSearchDocument {
   const now = new Date().toISOString();
   return {
@@ -65,11 +66,11 @@ function deleteMarker(
     source: kind,
     subject: entityId,
     entity_id: entityId,
-    entity_type: parentId ? "DocumentPage" : "Document",
+    entity_type: entityType ?? (parentId ? "DocumentPage" : "Document"),
     commit_id: `commit:${entityId}:${kind}`,
     op: "delete",
     mode: kind,
-    schema_name: "Document",
+    schema_name: entityType ?? "Document",
     schema_version: "0",
     content_hash: kind,
     projection_version: currentProjectionVersion(),
@@ -316,6 +317,45 @@ export async function retractDocumentsGoneAtSource(
       for (const outcome of tombstoned) {
         outcome.error ??= message;
       }
+    }
+  }
+  return outcomes;
+}
+
+/**
+ * Take meetings out of search and the export feed because their source
+ * withdrew them (an ODS feed's `delete` or `redact`, src/ods/). Their
+ * documents are withdrawn by the source one by one and go through
+ * `retractDocumentsGoneAtSource`. A meeting has nothing in object storage.
+ */
+export async function retractMeetingsGoneAtSource(
+  entityIds: string[],
+  options: {
+    sourceKey: string;
+    supplier: string;
+    quickwit: Pick<QuickwitClient, "ingestDocuments">;
+    exportLog: { recordDelete: ExportChangesLog["recordDelete"] };
+  },
+): Promise<RetractionOutcome[]> {
+  const outcomes: RetractionOutcome[] = [];
+  for (const entityId of entityIds) {
+    const outcome: RetractionOutcome = { entityId, reached: "nothing" };
+    outcomes.push(outcome);
+    try {
+      await options.quickwit.ingestDocuments([
+        deleteMarker(entityId, null, "removed_at_source", "Meeting"),
+      ]);
+      outcome.reached = "hidden";
+      options.exportLog.recordDelete({
+        sourceKey: options.sourceKey,
+        supplier: options.supplier,
+        entityId,
+        entityType: "Meeting",
+        reason: "removed_at_source",
+      });
+      outcome.reached = "deleted";
+    } catch (error) {
+      outcome.error = error instanceof Error ? error.message : String(error);
     }
   }
   return outcomes;

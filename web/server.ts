@@ -42,6 +42,7 @@ import { filterStatusBySource, getStatus } from "./status_api.ts";
 import { DCAT_CONTENT_TYPES, getDcatCatalog, negotiateDcatFormat } from "./dcat_api.ts";
 import { RATE_LIMIT_PAGE_UNIT, RateLimiter, type RateVerdict, requestCost } from "./rate_limit.ts";
 import { apiError } from "./api_errors.ts";
+import { handleOdsPing } from "./ods_ping.ts";
 import { validateSearchParams } from "./search_params.ts";
 import { entityGoneResponse, sourceKeyOfEntityId } from "./entity_gone.ts";
 import { SearchTimeoutError } from "../src/quickwit/client.ts";
@@ -414,6 +415,10 @@ async function handleRequest(request: Request): Promise<Response> {
         vary: "Accept",
       },
     });
+  }
+
+  if (url.pathname === "/api/ods/ping" && request.method === "POST") {
+    return await handleOdsPing(request);
   }
 
   if (url.pathname === "/api/export/changes" && request.method === "GET") {

@@ -22,8 +22,9 @@ https://openbesluitvorming.nl
 | [`/api/export/snapshot`](#bulk-export) | GET | Bulk export: current state per source (NDJSON) | |
 | [`/api/export/changes`](#bulk-export) | GET | Bulk export: change feed per source (NDJSON) | |
 | [`/api/dcat`](#catalogue-dcat) | GET | Catalogue of the datasets per organization (DCAT-AP-DONL: JSON-LD, Turtle, RDF/XML) | [live](https://openbesluitvorming.nl/api/dcat) |
+| [`/api/ods/ping`](#publishing-through-an-ods-feed) | POST | For a source with an ODS event feed: "there is something new" | |
 
-No authentication is required. All endpoints are read-only.
+No authentication is required. All endpoints except the ping are read-only.
 
 Looking for voting behaviour per party? See [Use case: voting data](#use-case-voting-data).
 Looking for what was actually said in a debate? See [Use case: spoken word](#use-case-spoken-word).
@@ -159,10 +160,12 @@ added as needed; an existing one is not renamed or removed without a note here.
 | `unknown_export_source` | 400 | an export call named a source that does not exist |
 | `invalid_export_cursor` | 400 | `cursor` was not produced by an earlier export response |
 | `unknown_dcat_format` | 400 | `format` on `/api/dcat` is not `jsonld`, `turtle` or `rdfxml` |
+| `invalid_ods_ping` | 400 | the body of `/api/ods/ping` is not JSON with a `feedUrl` |
 | `entity_not_found` | 404 | no entity with that id |
 | `route_not_found` | 404 | the path under `/api/` is not an endpoint of this API, for example a typo or an old Open Raadsinformatie path |
 | `pdf_not_found` | 404 | the entity exists but carries no PDF |
 | `pdf_page_not_found` | 404 | the PDF exists but has no such page |
+| `unknown_ods_feed` | 404 | `/api/ods/ping` named a feed we do not follow |
 | `entity_removed` | 410 | the entity was removed; the body carries `reason` (as on a delete record in the change feed), `removedAt` and, for a document removed at the source, `meetingId` |
 | `rate_limited` | 429 | budget spent; see [Rate limits](#rate-limits) |
 | `search_failed` | 500 | the search could not be completed |
@@ -785,6 +788,32 @@ your cursor: retry the same request after the advised number of seconds.
 > **Note:** the export log is populated from ingests going forward. A source's
 > history appears in the feed after its next full import; until then the
 > snapshot may be empty or partial for that source.
+
+---
+
+## Publishing through an ODS feed
+
+A source system that offers an event feed following ODS Open Raadsinformatie
+(event polling 0.0.3: a service document, `/snapshot` and `/feed` with a
+cursor) can be followed without a supplier-specific importer. We read the
+snapshot once and from then on the feed from the last cursor, nightly and
+whenever the source pings us. `Vergadering`, `Agendapunt` and
+`Informatieobject` become meetings with their agenda and documents; a
+`delete` or `redact` takes the item back out of search and this export, with
+`reason: "removed_at_source"` on its delete record. Which feeds we follow is
+configured per deployment; ask us to add one.
+
+### `POST /api/ods/ping`
+
+```json
+{ "feedUrl": "https://example.org/sync-feed/abc/feed" }
+```
+
+The ping carries no data: it says that the feed has something new, and we
+read the feed ourselves. `feedUrl` may be the service document, the feed or
+the snapshot of a feed we follow. Answers `202` with the source's key, `404
+unknown_ods_feed` for any other address. Send it after a change; a missed ping
+costs nothing but time, because the nightly run reads from the same cursor.
 
 ---
 

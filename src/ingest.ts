@@ -4,6 +4,7 @@ import { GemeenteOplossingenExtractor } from "./gemeenteoplossingen/extractor.ts
 import { IbabsMeetingExtractor } from "./ibabs/extractor.ts";
 import { NotubizMeetingExtractor } from "./notubiz/extractor.ts";
 import { ParlaeusExtractor } from "./parlaeus/extractor.ts";
+import { type OdsExtractionBundle, OdsExtractor, type OdsRunOutcome } from "./ods/extractor.ts";
 import type { QuickwitSearchDocument } from "./quickwit/project.ts";
 import { projectEntityCommitToQuickwitDocuments } from "./quickwit/project.ts";
 import {
@@ -27,7 +28,10 @@ import {
   sourceRemovalsEnabled,
 } from "./pipeline/source_removals.ts";
 import { canProbeSupplier, probeDocumentAtSource } from "./documents/source_presence.ts";
-import { retractDocumentsGoneAtSource } from "./ops/delete_document.ts";
+import {
+  retractDocumentsGoneAtSource,
+  retractMeetingsGoneAtSource,
+} from "./ops/delete_document.ts";
 import { ObjectStorageClient } from "./storage/s3.ts";
 import { currentDerivationVersion, currentProjectionVersion } from "./pipeline/versioning.ts";
 import { getProjectableSource, getSource } from "./sources/index.ts";
@@ -117,6 +121,10 @@ function runExtractor(
 
   if (source.supplier === "parlaeus") {
     return new ParlaeusExtractor().extractForDateRange(source, dateFrom, dateTo, options);
+  }
+
+  if (source.supplier === "ods") {
+    return new OdsExtractor().extractForDateRange(source, dateFrom, dateTo, options);
   }
 
   return new IbabsMeetingExtractor().extractForDateRange(source, dateFrom, dateTo, options);
@@ -261,6 +269,13 @@ export async function executeIngest(
       await retractRemovedDocuments(run.id, source, removals, quickwit, exportLog);
     }
 
+    // Only a run that writes to search and the export log may move the
+    // feed's cursor on; a dry run reads the same rows again next time.
+    if ("ods" in extraction && quickwit && exportLog) {
+      const { ods } = extraction as OdsExtractionBundle;
+      await retractOdsWithdrawals(run.id, source, ods, quickwit, exportLog);
+    }
+
     if (exportLog) {
       try {
         await exportLog.flush(source.key);
@@ -310,6 +325,66 @@ export async function executeIngest(
       issue_count: issueCount || 1,
     });
     throw new Error(`Run ${updated.id} failed: ${message}`);
+  }
+}
+
+/**
+ * Retract what an ODS feed withdrew (`delete` or `redact`), then store how
+ * far the feed was read. The source says so itself, so unlike
+ * `retractRemovedDocuments` there is no second sighting or probe. The cursor
+ * only moves when every retraction got all the way: otherwise the next run
+ * reads the same rows and tries again.
+ */
+async function retractOdsWithdrawals(
+  runId: string,
+  source: SourceDefinition,
+  ods: OdsRunOutcome,
+  quickwit: QuickwitClient,
+  exportLog: Awaited<ReturnType<typeof getExportLog>>,
+): Promise<void> {
+  const step = "source_removals" as const;
+  try {
+    const outcomes = [
+      ...(ods.retractDocuments.length > 0
+        ? await retractDocumentsGoneAtSource(ods.retractDocuments, {
+            quickwit,
+            storage: await ObjectStorageClient.fromEnvironment(),
+            exportLog,
+          })
+        : []),
+      ...(await retractMeetingsGoneAtSource(ods.retractMeetings, {
+        sourceKey: source.key,
+        supplier: source.supplier,
+        quickwit,
+        exportLog,
+      })),
+    ];
+    let complete = true;
+    for (const outcome of outcomes) {
+      const done = outcome.reached === "deleted" && !outcome.error;
+      complete &&= done;
+      await appendRunIssue(runId, {
+        severity: done ? "info" : "warning",
+        step,
+        entity_id: outcome.entityId,
+        message: done
+          ? "Ingetrokken: de bron trok het in."
+          : `Intrekking onvolledig (stap bereikt: ${outcome.reached}): ${
+              outcome.error ?? "onbekend"
+            }`,
+      });
+    }
+    if (complete) {
+      await ods.commit();
+    }
+  } catch (error) {
+    await appendRunIssue(runId, {
+      severity: "warning",
+      step,
+      message: `Verwerken van de ODS-feed mislukt: ${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    });
   }
 }
 

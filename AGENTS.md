@@ -64,6 +64,16 @@ Current implemented slices:
   organisations publish most new material this way (#258); the Notubiz
   window is the module item's date, the iBabs window its MutationDate, and
   `WOOZI_IBABS_REGISTER_LIMIT` (default 2000) caps entries per run.
+- ODS event feeds (`src/ods/`): a source whose system offers ODS Open
+  Raadsinformatie event polling (0.0.3: service document, `/snapshot`,
+  `/feed` with cursor) is read instead of a supplier API. The first run reads
+  the snapshot, later runs the feed from the cursor in the ops SQLite
+  (`ods_cursor`, current records in `ods_record`); a record rebuilds the
+  meetings it belongs to. `delete`/`redact` retract without a probe, and the
+  cursor only moves once those are done. `POST /api/ods/ping`
+  (`web/ods_ping.ts`) queues a run for a feed we follow. Configured per
+  deployment in `WOOZI_ODS_SOURCES`, not in the ORI catalog. Every address a
+  feed names must be public https; the worker fetches it.
 - document download and caching
 - markdown extraction with `transmutation` + remote extraction workers
 - PDF page-chunk derivation
