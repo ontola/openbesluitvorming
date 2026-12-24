@@ -31,11 +31,13 @@ export const API_ERROR_CODES = [
   "unknown_export_source",
   "invalid_export_cursor",
   "unknown_dcat_format",
+  "invalid_ods_ping",
   // 404 — the request was well formed and the thing is not here.
   "entity_not_found",
   "route_not_found",
   "pdf_not_found",
   "pdf_page_not_found",
+  "unknown_ods_feed",
   // 410 — the thing was here and has been removed; the body says why.
   "entity_removed",
   // 429

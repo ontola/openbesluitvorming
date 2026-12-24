@@ -41,11 +41,15 @@ import {
 import { normalizeNotubizDocuments, normalizeNotubizMeeting } from "../notubiz/normalize.ts";
 import { ParlaeusClient } from "../parlaeus/client.ts";
 import { normalizeParlaeusAgenda } from "../parlaeus/normalize.ts";
+import { canonicalDocumentId } from "../ids.ts";
+import { normalizeOdsMeeting, odsNativeId, refIds } from "../ods/normalize.ts";
+import { type OdsState, sqliteOdsState } from "../ods/state.ts";
 import type {
   GemeenteOplossingenSourceDefinition,
   IbabsSourceDefinition,
   NotubizModuleItem,
   NotubizSourceDefinition,
+  OdsSourceDefinition,
   ParlaeusSourceDefinition,
   SourceDefinition,
 } from "../types.ts";
@@ -378,6 +382,47 @@ async function listParlaeus(
   return listing;
 }
 
+/** What an ODS feed holds for the window, as far as we have read it: the
+ * documents of its meetings in the window. It cannot show a gap in the feed
+ * itself, only documents that never reached the export log. */
+async function listOds(
+  source: OdsSourceDefinition,
+  dateFrom: string,
+  dateTo: string,
+  state: OdsState = sqliteOdsState(source.key),
+): Promise<SupplierDocumentListing> {
+  const listing: SupplierDocumentListing = {
+    documentIds: new Set(),
+    meetings: 0,
+    registerEntries: 0,
+    warnings: [],
+    origins: new Map(),
+  };
+  const inWindow = new Map<string, { id: string; name: string; start_date: string }>();
+  for (const { bronId, data } of await state.list("Vergadering")) {
+    const result = await normalizeOdsMeeting(source, { bronId, data }, [], []);
+    if (!result) continue;
+    const day = amsterdamDay(result.meeting.start_date);
+    if (day < dateFrom || day > dateTo) continue;
+    inWindow.set(bronId, result.meeting);
+    listing.meetings += 1;
+  }
+  for (const { bronId, data } of await state.list("Informatieobject")) {
+    const meeting = refIds(data.vergaderingen).find((id) => inWindow.has(id));
+    if (!meeting) continue;
+    addDocument(
+      listing,
+      canonicalDocumentId(source, await odsNativeId(bronId)),
+      meetingOrigin(inWindow.get(meeting)!),
+    );
+  }
+  return listing;
+}
+
+function amsterdamDay(iso: string): string {
+  return new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Amsterdam" }).format(new Date(iso));
+}
+
 /** List what the supplier exposes for the source in the window. */
 export function listSupplierDocuments(
   source: SourceDefinition,
@@ -397,6 +442,8 @@ export function listSupplierDocuments(
       );
     case "parlaeus":
       return listParlaeus(source as ParlaeusSourceDefinition, dateFrom, dateTo);
+    case "ods":
+      return listOds(source as OdsSourceDefinition, dateFrom, dateTo);
     default:
       return Promise.reject(
         new Error(`No coverage listing for supplier ${(source as SourceDefinition).supplier}`),
@@ -430,4 +477,4 @@ export function groupMissingByOrigin(
   );
 }
 
-export const __test__ = { listNotubiz, listIbabs, listGemeenteOplossingen, listParlaeus };
+export const __test__ = { listNotubiz, listIbabs, listGemeenteOplossingen, listParlaeus, listOds };

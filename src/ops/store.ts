@@ -117,6 +117,23 @@ async function getDatabase(): Promise<DatabaseSync> {
           first_seen_at TEXT NOT NULL,
           probe TEXT
         );
+      -- Sources read from an ODS event feed (src/ods/): where reading
+      -- continues, and the current record of every item the feed holds, which
+      -- is what an agenda is rebuilt from when one of its parts changes.
+      CREATE TABLE IF NOT EXISTS ods_cursor (
+          source_key TEXT PRIMARY KEY,
+          feed_cursor TEXT,
+          snapshot_cursor TEXT,
+          snapshot_feed_cursor TEXT,
+          updated_at TEXT NOT NULL
+        );
+      CREATE TABLE IF NOT EXISTS ods_record (
+          source_key TEXT NOT NULL,
+          resource_type TEXT NOT NULL,
+          bron_id TEXT NOT NULL,
+          data TEXT NOT NULL,
+          PRIMARY KEY (source_key, resource_type, bron_id)
+        );
       CREATE TABLE IF NOT EXISTS revalidation_cursor (
           supplier TEXT PRIMARY KEY,
           start_offset INTEGER NOT NULL DEFAULT 0
@@ -1739,4 +1756,104 @@ export async function listHostServiceStatus(): Promise<HostServiceStatus[]> {
        FROM host_service_status ORDER BY service`,
     )
     .all() as unknown as HostServiceStatus[];
+}
+
+/** Where reading an ODS feed continues. `snapshot*` is set while a first
+ * snapshot is read over more than one run. See src/ods/state.ts. */
+export interface OdsCursorRow {
+  feedCursor?: string;
+  snapshotCursor?: string;
+  snapshotFeedCursor?: string;
+}
+
+export async function getOdsCursor(sourceKey: string): Promise<OdsCursorRow | null> {
+  const db = await getDatabase();
+  const row = db
+    .prepare(
+      `SELECT feed_cursor, snapshot_cursor, snapshot_feed_cursor FROM ods_cursor
+       WHERE source_key = ?`,
+    )
+    .get(sourceKey) as
+    | {
+        feed_cursor: string | null;
+        snapshot_cursor: string | null;
+        snapshot_feed_cursor: string | null;
+      }
+    | undefined;
+  if (!row) return null;
+  return {
+    feedCursor: row.feed_cursor ?? undefined,
+    snapshotCursor: row.snapshot_cursor ?? undefined,
+    snapshotFeedCursor: row.snapshot_feed_cursor ?? undefined,
+  };
+}
+
+export async function setOdsCursor(sourceKey: string, cursor: OdsCursorRow | null): Promise<void> {
+  const db = await getDatabase();
+  if (!cursor) {
+    db.prepare("DELETE FROM ods_cursor WHERE source_key = ?").run(sourceKey);
+    return;
+  }
+  db.prepare(
+    `INSERT INTO ods_cursor (source_key, feed_cursor, snapshot_cursor, snapshot_feed_cursor, updated_at)
+     VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(source_key) DO UPDATE SET
+       feed_cursor = excluded.feed_cursor,
+       snapshot_cursor = excluded.snapshot_cursor,
+       snapshot_feed_cursor = excluded.snapshot_feed_cursor,
+       updated_at = excluded.updated_at`,
+  ).run(
+    sourceKey,
+    cursor.feedCursor ?? null,
+    cursor.snapshotCursor ?? null,
+    cursor.snapshotFeedCursor ?? null,
+    new Date().toISOString(),
+  );
+}
+
+export async function getOdsRecord(
+  sourceKey: string,
+  resourceType: string,
+  bronId: string,
+): Promise<Record<string, unknown> | null> {
+  const db = await getDatabase();
+  const row = db
+    .prepare(
+      "SELECT data FROM ods_record WHERE source_key = ? AND resource_type = ? AND bron_id = ?",
+    )
+    .get(sourceKey, resourceType, bronId) as { data: string } | undefined;
+  return row ? (JSON.parse(row.data) as Record<string, unknown>) : null;
+}
+
+export async function listOdsRecords(
+  sourceKey: string,
+  resourceType: string,
+): Promise<Array<{ bronId: string; data: Record<string, unknown> }>> {
+  const db = await getDatabase();
+  const rows = db
+    .prepare("SELECT bron_id, data FROM ods_record WHERE source_key = ? AND resource_type = ?")
+    .all(sourceKey, resourceType) as Array<{ bron_id: string; data: string }>;
+  return rows.map((row) => ({
+    bronId: row.bron_id,
+    data: JSON.parse(row.data) as Record<string, unknown>,
+  }));
+}
+
+export async function putOdsRecord(
+  sourceKey: string,
+  resourceType: string,
+  bronId: string,
+  data: Record<string, unknown> | null,
+): Promise<void> {
+  const db = await getDatabase();
+  if (data === null) {
+    db.prepare(
+      "DELETE FROM ods_record WHERE source_key = ? AND resource_type = ? AND bron_id = ?",
+    ).run(sourceKey, resourceType, bronId);
+    return;
+  }
+  db.prepare(
+    `INSERT INTO ods_record (source_key, resource_type, bron_id, data) VALUES (?, ?, ?, ?)
+     ON CONFLICT(source_key, resource_type, bron_id) DO UPDATE SET data = excluded.data`,
+  ).run(sourceKey, resourceType, bronId, JSON.stringify(data));
 }

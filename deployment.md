@@ -802,6 +802,22 @@ Example `.env` value:
 ADMIN_PASSWORD_HASH=$$2a$$14$$exampleexampleexampleexampleexampleexampleexampleexample
 ```
 
+## ODS event feeds
+
+Sources read from an ODS event feed (src/ods/sources.ts) are configured with
+`WOOZI_ODS_SOURCES` in `/opt/woozi/.env`, read by both the web container (for
+`/api/ods/ping`) and the worker. A JSON array, one entry per organisation:
+
+```
+WOOZI_ODS_SOURCES=[{"key":"eemdal","label":"Eemdal","organizationType":"gemeente","cbsId":"GM9999","serviceUrl":"https://example.org/sync-feed/abc"}]
+```
+
+`serviceUrl` is the feed's service document and must be public https. The key
+must not be a key of the ORI catalog: an organisation that moves to a feed
+gets its catalog entry changed, not a second one. The nightly scheduler runs
+these sources like any other; a ping adds a run in between. To read a feed
+from the start again, delete its row from `ods_cursor` in the ops SQLite.
+
 ## Ops Endpoint
 
 `/api/ops/*` lets an operator (or an agent acting for one) check imports and
