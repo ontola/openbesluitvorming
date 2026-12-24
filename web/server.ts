@@ -47,6 +47,8 @@ import { validateSearchParams } from "./search_params.ts";
 import { entityGoneResponse, sourceKeyOfEntityId } from "./entity_gone.ts";
 import { SearchTimeoutError } from "../src/quickwit/client.ts";
 import { phraseSearchSlots, SearchGate } from "./search_gate.ts";
+import { reportCrashes, reportError } from "../src/error_reporting.ts";
+import { createReportsHandler, REPORTS_PATH_PREFIX } from "./reports.ts";
 import { createOpsHandler, OPS_PATH_PREFIX } from "./ops_api.ts";
 import { fetchExtractorStats } from "./extractors.ts";
 import { SITEMAP_FILE_PATTERN, SITEMAP_INDEX_KEY, SITEMAP_PREFIX } from "../src/exports/sitemap.ts";
@@ -55,6 +57,14 @@ import { toNdjson } from "../src/exports/ndjson.ts";
 const root = new URL("./", import.meta.url);
 const distRoot = new URL("./dist/", import.meta.url);
 const projectRoot = new URL("../", import.meta.url);
+reportCrashes("web");
+
+/** Reports a 5xx we answer ourselves. Not awaited: the caller gets the answer
+ * first. */
+function reportFailure(error: unknown, event: string, withMessage = true): void {
+  void reportError(error, { service: "web", event, traceId: activeTraceId(), withMessage });
+}
+
 const port = Number(Deno.env.get("PORT") ?? "8787");
 
 const storage = await ObjectStorageClient.fromEnvironment();
@@ -386,6 +396,7 @@ async function handleRequest(request: Request): Promise<Response> {
         headers: { "cache-control": "public, max-age=600" },
       });
     } catch (error) {
+      reportFailure(error, "status_failed");
       return apiError(
         "status_failed",
         500,
@@ -642,6 +653,7 @@ async function handleRequest(request: Request): Promise<Response> {
           metrics,
         );
       }
+      reportFailure(error, "stats_failed");
       return withServerTiming(
         apiError("stats_failed", 500, message || "Statistieken ophalen mislukt"),
         requestStart,
@@ -721,6 +733,7 @@ async function handleRequest(request: Request): Promise<Response> {
           message: error instanceof Error ? error.message : String(error),
         }),
       );
+      reportFailure(error, "search_failed", false);
       return withServerTiming(
         apiError(
           "search_failed",
@@ -815,6 +828,9 @@ async function handleRequest(request: Request): Promise<Response> {
         );
       } catch (error) {
         const notFound = error instanceof Error && error.message === "PDF page not found";
+        if (!notFound) {
+          reportFailure(error, "pdf_render_failed");
+        }
         const response = notFound
           ? apiError("pdf_page_not_found", 404, "Pagina niet gevonden")
           : apiError("pdf_render_failed", 500, "PDF-pagina kon niet worden weergegeven");
@@ -850,6 +866,7 @@ async function handleRequest(request: Request): Promise<Response> {
         metrics,
       );
     } catch (error) {
+      reportFailure(error, "pdf_render_failed");
       return withServerTiming(
         apiError(
           "pdf_render_failed",
@@ -959,6 +976,7 @@ async function handleRequest(request: Request): Promise<Response> {
         metrics,
       );
     } catch (error) {
+      reportFailure(error, "pdf_fetch_failed");
       return withServerTiming(
         apiError(
           "pdf_fetch_failed",
@@ -999,6 +1017,7 @@ async function handleRequest(request: Request): Promise<Response> {
       }
       return withServerTiming(Response.json(content), requestStart, metrics);
     } catch (error) {
+      reportFailure(error, "entity_content_failed");
       return withServerTiming(
         apiError(
           "entity_content_failed",
@@ -1117,6 +1136,7 @@ function exportFailure(error: unknown, feed: "changes" | "snapshot", sourceKey: 
     response.headers.set("Retry-After", String(EXPORT_RETRY_AFTER_SECONDS));
     return response;
   }
+  reportFailure(error, "export_failed");
   return apiError(
     "export_failed",
     500,
@@ -1153,12 +1173,17 @@ function rateLimitedResponse(verdict: RateVerdict): Response {
 // smaller budget (see ops_api.ts). Unset token: the route answers 404.
 const handleOpsRequest = createOpsHandler({ token: Deno.env.get("WOOZI_OPS_TOKEN") });
 
+const handleReportsRequest = createReportsHandler();
+
 Deno.serve({ port }, async (request, info) => {
   const url = new URL(request.url);
   // Before the rate limiter, so a refused request still says who was refused.
   await annotateApiSpan(request, url.pathname, clientKey(request, info?.remoteAddr));
   if (url.pathname.startsWith(OPS_PATH_PREFIX) || url.pathname === "/api/ops") {
     return await handleOpsRequest(request, clientKey(request, info?.remoteAddr));
+  }
+  if (url.pathname.startsWith(REPORTS_PATH_PREFIX)) {
+    return await handleReportsRequest(request, clientKey(request, info?.remoteAddr));
   }
   // /api/admin/* sits behind Caddy basic auth and is used by ops tooling.
   const rateLimited =
@@ -1187,7 +1212,14 @@ Deno.serve({ port }, async (request, info) => {
     }
   }
 
-  const response = await handleRequest(request);
+  let response: Response;
+  try {
+    response = await handleRequest(request);
+  } catch (error) {
+    // Deno answers the plain 500 it always did; this only makes it known.
+    reportFailure(error, "unhandled_request");
+    throw error;
+  }
   if (verdict) {
     applyRateLimitHeaders(response, verdict);
   }

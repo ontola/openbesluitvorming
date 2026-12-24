@@ -926,6 +926,84 @@ select {
   font-size: 0.95rem;
 }
 
+.feedback-button {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 30;
+  min-height: 2.55rem;
+  padding: 0 1.1rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--accent-deep);
+  box-shadow: var(--shadow);
+  cursor: pointer;
+}
+
+.feedback-dialog {
+  width: min(32rem, calc(100vw - 2rem));
+  padding: 1.5rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+
+.feedback-dialog::backdrop {
+  background: var(--overlay-backdrop-bg);
+}
+
+.feedback-dialog h2 {
+  margin: 0 0 1rem;
+}
+
+.feedback-dialog label {
+  display: block;
+  margin-bottom: 0.35rem;
+}
+
+.feedback-dialog textarea,
+.feedback-dialog input {
+  display: block;
+  width: 100%;
+  margin-bottom: 1rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--muted);
+  border-radius: 0.6rem;
+  background: var(--bg-strong);
+  color: var(--text);
+  font: inherit;
+}
+
+.feedback-dialog textarea {
+  resize: vertical;
+}
+
+.feedback-dialog__context {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.feedback-dialog__error {
+  font-weight: 600;
+}
+
+/* White on the light accent of the dark theme is unreadable. */
+@media (prefers-color-scheme: dark) {
+  .feedback-dialog .primary-button {
+    color: #0a0c0e;
+  }
+}
+
+.feedback-dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.75rem;
+}
+
 .content--search {
   max-width: 64rem;
   padding-top: 1.2rem;

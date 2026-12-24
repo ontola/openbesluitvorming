@@ -32,6 +32,10 @@ export default defineConfig({
         target: apiTarget,
         changeOrigin: true,
       },
+      "/meldingen": {
+        target: apiTarget,
+        changeOrigin: true,
+      },
       "/API.md": {
         target: apiTarget,
         changeOrigin: true,
