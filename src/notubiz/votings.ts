@@ -68,7 +68,8 @@ function kindOfType(type: string | undefined): "M" | "A" | undefined {
  * The three provinces that vote digitally each number differently, measured
  * on 2026-12-21 (#452):
  * - Overijssel prefixes both the vote and the module item: "PS26-M115 Geen
- *   bos ...", "PS26-A83 ...", "PS26-MV27 ...".
+ *   bos ...", "PS26-A83 ...", "PS26-MV27 ..."; before April 2026 it wrote
+ *   "M3 ...", "MV2 ...", numbered per meeting.
  * - Zuid-Holland writes "motie 1874 - Witte (CU) - ..." or "amendement 950 -
  *   ..." on the vote; the module item carries the number in field 24 only.
  * - Fryslân writes "Moasje 1 (BBB): ...", "Moasje (13): ..." or "Amendemint
@@ -84,6 +85,14 @@ export function motionKeyOf(title: string | undefined): MotionKey | undefined {
   const prefixed = text.match(/^[A-Z]{1,4}\d{2,4}-(MV|M|A)0*(\d+)\b/i);
   if (prefixed) {
     return `${prefixed[1].toUpperCase()}:${Number(prefixed[2])}`;
+  }
+  // Overijssel before April 2026: "M3 Realistischer begroten (JA21)", "MV2
+  // ...", numbered per meeting. Upper case only, so a sentence never counts;
+  // a road such as "A28 ..." could, but only matches a motion titled the same
+  // way in the same meeting.
+  const bare = text.match(/^(MV|M|A)0*(\d{1,4}) /);
+  if (bare) {
+    return `${bare[1]}:${Number(bare[2])}`;
   }
   // An optional agenda number in front ("06 Moasje 01"), then the word, then
   // the number, bare or in parentheses.
