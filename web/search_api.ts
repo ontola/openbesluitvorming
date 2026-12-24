@@ -11,6 +11,7 @@ import type {
 } from "../src/types.ts";
 import { getConfigValue } from "../src/config.ts";
 import { getExportLog } from "../src/exports/log.ts";
+import { resultContradictsTally } from "../src/motions/normalize.ts";
 import { NotubizClient } from "../src/notubiz/client.ts";
 import { normalizeNotubizAgendaItems } from "../src/notubiz/normalize.ts";
 import {
@@ -25,6 +26,7 @@ import { ObjectStorageClient } from "../src/storage/s3.ts";
 import { readTranscript } from "../src/recordings/storage.ts";
 import { pdfPageCacheKey } from "../src/documents/thumbnails.ts";
 import { futureDateHorizon } from "../src/util/plausible_date.ts";
+import { getTakenDownIds, isTakenDown } from "./taken_down.ts";
 
 type SearchHit = {
   time?: string;
@@ -1214,6 +1216,7 @@ async function collectSearchWindow(
   // for half a minute and still answer 200 (#348).
   const deadline = performance.now() + getSearchTimeoutMs();
   const phrase = queryHasPhrase(options.query);
+  const takenDown = await getTakenDownIds();
   const collected = new Map<string, SearchResult>();
   const previewKeys = new Map<string, string>();
   let rawOffset = 0;
@@ -1279,7 +1282,9 @@ async function collectSearchWindow(
       hit,
       snippet: response.snippets?.[index] as SearchSnippet | undefined,
     }));
-    const dedupedHits = groupIndexedHits(dedupeLatestIndexedHits(indexedHits));
+    const dedupedHits = groupIndexedHits(
+      dedupeLatestIndexedHits(indexedHits).filter((item) => !isTakenDown(item.hit, takenDown)),
+    );
 
     for (const { hit: document, snippet: snippets } of dedupedHits) {
       const snippet = sanitizeSnippet(snippets?.content?.[0] ?? snippets?.name?.[0]);
@@ -1532,10 +1537,6 @@ export interface SourceIndexActivity {
   latestPastContentDate?: string;
   /** Newest `time`: when we last wrote anything at all for the source. */
   lastIndexedAt?: string;
-  /** Documents in the index for the source, exact at the moment of asking:
-   * one row per document, pages not counted. What a reconciliation against
-   * the source's own list or the legacy index compares with (#260). */
-  documentCount?: number;
 }
 
 /** Quickwit reports datetime metric aggregations as nanoseconds since the
@@ -1644,28 +1645,6 @@ export async function getSourceIndexActivity(): Promise<Map<string, SourceIndexA
     );
   }
 
-  // A second request for the document count per source: Quickwit's
-  // aggregations cannot filter inside a bucket, and the first request counts
-  // every row (meetings, pages, motions). One row per Document is the number
-  // people reconcile with.
-  const documentCounts = new Map<string, number>();
-  try {
-    const counted = await quickwit.searchRequest({
-      query: `projection_version:${escapeTerm(currentProjectionVersion())} AND entity_type:Document`,
-      max_hits: 0,
-      aggs: { by_source: { terms: { field: "source_key", size: 500 } } },
-    });
-    const countBuckets = ((counted.aggregations?.by_source as { buckets?: unknown[] })?.buckets ??
-      []) as Array<{ key?: unknown; doc_count?: unknown }>;
-    for (const bucket of countBuckets) {
-      if (typeof bucket.key === "string" && typeof bucket.doc_count === "number") {
-        documentCounts.set(bucket.key, bucket.doc_count);
-      }
-    }
-  } catch {
-    // The activity half still answers; a missing count is absent, not zero.
-  }
-
   const activity = new Map<string, SourceIndexActivity>();
   for (const bucket of buckets) {
     const sourceKey = String(bucket.key ?? "");
@@ -1674,7 +1653,6 @@ export async function getSourceIndexActivity(): Promise<Map<string, SourceIndexA
       lastIndexedAt: fromAggregationTimestamp(bucket.last_indexed?.value),
       latestContentDate: latestStartDates.get(sourceKey),
       latestPastContentDate: latestPastStartDates.get(sourceKey),
-      documentCount: documentCounts.get(sourceKey),
     });
   }
   return activity;
@@ -1959,6 +1937,10 @@ function motionFromHit(hit: SearchHit): MeetingMotion {
     parties: hit.payload?.parties,
     votes: hit.payload?.votes,
     tally: hit.payload?.tally,
+    // Computed at read time, so motions already in the index carry it too.
+    result_contradicts_tally: resultContradictsTally(hit.payload?.result, hit.payload?.tally)
+      ? true
+      : undefined,
     vote_summary: hit.payload?.vote_summary,
     agenda_item: hit.payload?.agenda_item,
     agenda_item_hint: hit.payload?.agenda_item_hint,
@@ -2327,4 +2309,5 @@ export const __test__ = {
   preferIndexedHit,
   withDownloadUrls,
   entitySourceUrl,
+  motionFromHit,
 };

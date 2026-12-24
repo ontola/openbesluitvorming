@@ -1,5 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { buildEntityCommitEvent } from "../src/events/entity_commit.ts";
+import { carryStoredExtraction } from "../src/documents/stored_extraction.ts";
 import {
   EXPORT_BATCH_LIMIT_MAX,
   EXPORT_SEGMENT_MAX_RECORDS,
@@ -370,6 +371,34 @@ Deno.test("countLiveEntities dedupes commits and excludes deletes", async () => 
   assertEquals(log.countLiveEntities("meeting:"), 0, "prefix scopes the count");
 });
 
+Deno.test("countLiveEntitiesBySource counts one per entity per source, without deletes (#431)", async () => {
+  const { log } = makeLog();
+
+  await commit(log, makeDocument({ nativeId: "1" }));
+  await commit(log, makeDocument({ nativeId: "1", markdown: ["# Nieuwe inhoud"] })); // re-commit
+  await commit(log, makeDocument({ nativeId: "2" }));
+  await commit(log, makeDocument({ sourceKey: "haarlem", nativeId: "1" }));
+  const deleted = makeDocument({ nativeId: "3" });
+  await commit(log, deleted);
+  log.recordDelete({
+    entityId: deleted.id,
+    sourceKey: "soest",
+    supplier: "notubiz",
+    entityType: "Document",
+    time: "2026-07-11T12:00:00.000Z",
+  });
+
+  const counts = log.countLiveEntitiesBySource(["soest", "haarlem", "elders"], "document:");
+  assertEquals(counts.get("soest"), 2, "a re-commit and a delete do not add to the count");
+  assertEquals(counts.get("haarlem"), 1, "each source is counted on its own");
+  assertEquals(counts.get("elders"), 0, "a source without rows answers 0");
+  assertEquals(
+    log.countLiveEntitiesBySource(["soest"], "meeting:").get("soest"),
+    0,
+    "the prefix scopes the count",
+  );
+});
+
 Deno.test("iterateLiveRecords yields a source's live records under a prefix", async () => {
   const { log } = makeLog();
   await commit(log, makeDocument({ nativeId: "1" }));
@@ -507,4 +536,49 @@ Deno.test("readChanges reports a storage failure as ExportStorageError (#429)", 
     caught = error;
   }
   assert(caught instanceof ExportStorageError, "a storage failure is retryable");
+});
+
+Deno.test("a second import of an unchanged document appends no record (#455)", async () => {
+  const { log } = makeLog();
+  const keys = { markdown_key: "documents/1/v1.md", page_chunks_key: "documents/1/v1.pages.json" };
+  const base = makeDocument({ nativeId: "1" });
+  // The import that extracts the document has the text and what it measured.
+  const extracted: DocumentEntity = {
+    ...base,
+    page_chunks: [{ page_number: 1, markdown: "# Inhoud" }],
+    derived_content: {
+      ...keys,
+      page_count: 3,
+      source_page_count: 3,
+      extraction_quality_score: 1,
+      extraction_quality_status: "good",
+    },
+  };
+  // The next one finds the text in storage and only knows the keys.
+  const cached: DocumentEntity = { ...base, md_text: undefined, derived_content: { ...keys } };
+  const reimport = (document: DocumentEntity) =>
+    commit(log, carryStoredExtraction(document, log.getEntityRecord("soest", document.id)));
+
+  assert(await reimport(extracted), "the first import is recorded");
+  assertEquals(await reimport(cached), null, "the second import changes nothing");
+  assertEquals(await reimport(cached), null, "nor does the third");
+
+  const renamed = await reimport({ ...cached, name: "Nieuwe titel" });
+  assertEquals(renamed?.seq, 1, "a real change is still recorded");
+  assertEquals(
+    (renamed?.payload as DocumentEntity | undefined)?.derived_content?.page_count,
+    3,
+    "and keeps the page count",
+  );
+
+  const newVersion = await reimport({
+    ...cached,
+    name: "Nieuwe titel",
+    derived_content: { markdown_key: "documents/1/v2.md" },
+  });
+  assertEquals(
+    (newVersion?.payload as DocumentEntity | undefined)?.derived_content,
+    { markdown_key: "documents/1/v2.md" },
+    "facts about another version of the file are not carried over",
+  );
 });

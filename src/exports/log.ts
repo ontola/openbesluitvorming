@@ -1,5 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { getConfigValue } from "../config.ts";
+import { isTextLeftInStorage } from "../documents/stored_extraction.ts";
+import { stableStringify } from "../events/entity_commit.ts";
 import { compactEntityPayload } from "../quickwit/project.ts";
 import { ObjectStorageClient } from "../storage/s3.ts";
 import type {
@@ -56,6 +58,11 @@ export function parseChangesCursor(value: string | null | undefined): number {
     throw new Error(`Invalid changes cursor: ${value}`);
   }
   return parsed;
+}
+
+/** Compares as stored: through JSON, so an undefined field equals an absent one. */
+function samePayload(stored: unknown, incoming: unknown): boolean {
+  return stableStringify(stored) === stableStringify(JSON.parse(JSON.stringify(incoming)));
 }
 
 function padSeq(seq: number): string {
@@ -147,9 +154,57 @@ export class ExportChangesLog {
     return row?.count ?? 0;
   }
 
+  /** Live entities per source under an id prefix, for the sources asked
+   * about. Each source is one range over the primary key (source_key,
+   * entity_id), which that index covers on its own, so no row is read: 0.3 s
+   * for 5.3 million documents in 330 sources, where a single GROUP BY over the
+   * entity_id index read every row and took 50 s (measured November 2026).
+   * Deletes are subtracted in one pass over idx_export_entity_state_entity_id_op,
+   * which carries `op`. A source without rows answers 0. */
+  countLiveEntitiesBySource(sourceKeys: readonly string[], idPrefix: string): Map<string, number> {
+    const upperBound =
+      idPrefix.slice(0, -1) + String.fromCharCode(idPrefix.charCodeAt(idPrefix.length - 1) + 1);
+    const total = this.db.prepare(
+      `SELECT COUNT(*) AS count FROM export_entity_state
+       WHERE source_key = ? AND entity_id >= ? AND entity_id < ?`,
+    );
+    const counts = new Map<string, number>();
+    for (const sourceKey of sourceKeys) {
+      const row = total.get(sourceKey, idPrefix, upperBound) as { count?: number } | undefined;
+      counts.set(sourceKey, row?.count ?? 0);
+    }
+    const deleted = this.db
+      .prepare(
+        `SELECT source_key, COUNT(*) AS count FROM export_entity_state
+         WHERE entity_id >= ? AND entity_id < ? AND op = 'delete'
+         GROUP BY source_key`,
+      )
+      .all(idPrefix, upperBound) as Array<{ source_key: string; count: number }>;
+    for (const row of deleted) {
+      const count = counts.get(row.source_key);
+      if (count !== undefined) {
+        counts.set(row.source_key, count - row.count);
+      }
+    }
+    return counts;
+  }
+
   /** Record an entity commit. Returns the appended record, or null when the
-   * commit is a no-op (content_hash unchanged since the previous record). */
+   * commit is a no-op: content_hash unchanged since the previous record, or a
+   * document whose text stayed in storage and whose exported fields are all
+   * the same. The hash covers the text, so it differs between the import that
+   * extracted a document and the next one, which does not read the text back;
+   * that difference says nothing about the document (#455). */
   recordCommit(event: EntityCommitEvent<WooziEntity>): ExportChangeRecord | null {
+    if (event.data.payload && isTextLeftInStorage(event.data.payload)) {
+      const previous = this.getEntityRecord(event.data.source.source, event.data.entity_id);
+      if (
+        previous?.op === "upsert" &&
+        samePayload(previous.payload, compactEntityPayload(event.data.payload))
+      ) {
+        return null;
+      }
+    }
     const record: ExportChangeRecord = {
       seq: 0,
       op: event.data.op,
