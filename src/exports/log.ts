@@ -1,5 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { getConfigValue } from "../config.ts";
+import { isTextLeftInStorage } from "../documents/stored_extraction.ts";
+import { stableStringify } from "../events/entity_commit.ts";
 import { compactEntityPayload } from "../quickwit/project.ts";
 import { ObjectStorageClient } from "../storage/s3.ts";
 import type {
@@ -56,6 +58,11 @@ export function parseChangesCursor(value: string | null | undefined): number {
     throw new Error(`Invalid changes cursor: ${value}`);
   }
   return parsed;
+}
+
+/** Compares as stored: through JSON, so an undefined field equals an absent one. */
+function samePayload(stored: unknown, incoming: unknown): boolean {
+  return stableStringify(stored) === stableStringify(JSON.parse(JSON.stringify(incoming)));
 }
 
 function padSeq(seq: number): string {
@@ -183,8 +190,21 @@ export class ExportChangesLog {
   }
 
   /** Record an entity commit. Returns the appended record, or null when the
-   * commit is a no-op (content_hash unchanged since the previous record). */
+   * commit is a no-op: content_hash unchanged since the previous record, or a
+   * document whose text stayed in storage and whose exported fields are all
+   * the same. The hash covers the text, so it differs between the import that
+   * extracted a document and the next one, which does not read the text back;
+   * that difference says nothing about the document (#455). */
   recordCommit(event: EntityCommitEvent<WooziEntity>): ExportChangeRecord | null {
+    if (event.data.payload && isTextLeftInStorage(event.data.payload)) {
+      const previous = this.getEntityRecord(event.data.source.source, event.data.entity_id);
+      if (
+        previous?.op === "upsert" &&
+        samePayload(previous.payload, compactEntityPayload(event.data.payload))
+      ) {
+        return null;
+      }
+    }
     const record: ExportChangeRecord = {
       seq: 0,
       op: event.data.op,

@@ -1,3 +1,4 @@
+import { carryStoredExtraction, isTextLeftInStorage } from "./documents/stored_extraction.ts";
 import { buildEntityCommitEvent } from "./events/entity_commit.ts";
 import { getExportLog } from "./exports/log.ts";
 import { GemeenteOplossingenExtractor } from "./gemeenteoplossingen/extractor.ts";
@@ -246,7 +247,14 @@ export async function executeIngest(
           // document list.
           removals?.observeMeeting(entity);
         }
-        const event = await buildEntityCommitEvent(entity);
+        const event = await buildEntityCommitEvent(
+          exportLog && isTextLeftInStorage(entity)
+            ? carryStoredExtraction(
+                entity,
+                exportLog.getEntityRecord(entity.source_info.source, entity.id),
+              )
+            : entity,
+        );
         exportLog?.recordCommit(event);
         const projected = projectEntityCommitToQuickwitDocuments(event);
         pendingDocuments.push(...projected);
