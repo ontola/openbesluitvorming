@@ -78,6 +78,29 @@ Deno.test("motion keys are read from the three provinces' title formats", () => 
   assertEquals(motionKeyOf("M3 Realistischer begroten (JA21) | INGETROKKEN"), "M:3", "bare M");
   assertEquals(motionKeyOf("MV2 Vaarsnelheden Kanaal Almelo-De Haandrik (PVV)"), "MV:2", "bare MV");
   assertEquals(motionKeyOf("Mobiliteitsvisie 2030"), undefined, "a word is not a number");
+  // Overijssel votes 2023 to 2025 name the code in the title.
+  assertEquals(motionKeyOf("Motie (M1): Honeyhighway erin (D66 e.a.)"), "M:1", "Motie (M1):");
+  assertEquals(
+    motionKeyOf("Motie M12: Concept Gebiedsprogramma's niet bindend"),
+    "M:12",
+    "Motie M12:",
+  );
+  assertEquals(
+    motionKeyOf("Motie (MV1) De lasten? Dan ook de lusten! (CU e.a.) "),
+    "MV:1",
+    "Motie (MV1)",
+  );
+  assertEquals(motionKeyOf("Motie MV5: Openbaar vragenuur (D66)"), "MV:5", "Motie MV5:");
+  assertEquals(
+    motionKeyOf("Amendement (A1): Leefbaarheid Engbertsdijksvenen (CDA e.a.) "),
+    "A:1",
+    "Amendement (A1):",
+  );
+  assertEquals(
+    motionKeyOf("Amendement A1: Verlaging maximumsnelheid N760"),
+    "A:1",
+    "Amendement A1:",
+  );
   assertEquals(
     motionKeyOf("PS26-M_ Zuinig op bestaand bos (SP) | AANGEKONDIGD"),
     undefined,
