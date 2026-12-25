@@ -357,8 +357,8 @@ async function handleRequest(request: Request): Promise<Response> {
 
   if (url.pathname === "/api/sources") {
     const implementedOnly = url.searchParams.get("implemented") === "true";
-    const sources = listAdminSourceOptions().filter((source) =>
-      implementedOnly ? source.implemented : true,
+    const sources = listAdminSourceOptions().filter(
+      (source) => !source.isAggregate && (implementedOnly ? source.implemented : true),
     );
     return Response.json({ sources } satisfies AdminSourcesResponse);
   }

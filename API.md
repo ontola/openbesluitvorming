@@ -362,8 +362,7 @@ Lists all configured data sources.
       "label": "Soest",
       "supplier": "notubiz",
       "organizationType": "gemeente",
-      "implemented": true,
-      "isAggregate": false
+      "implemented": true
     }
   ]
 }
