@@ -13,6 +13,7 @@ import type {
   SourceDefinitionBase,
 } from "../types.ts";
 import type { GoCommittee, GoDocumentRef, GoMeeting, GoMeetingItem } from "./client.ts";
+import { htmlToText } from "../util/html.ts";
 import { supplierDateTimeToUtc } from "../util/local_time.ts";
 
 function goSourceInfo(source: SourceDefinitionBase): SourceDefinitionBase["supplier"] {
@@ -142,6 +143,21 @@ function buildMeetingStartDate(rawDate: string | undefined, startTime: string | 
   return `${date}T00:00:00Z`;
 }
 
+/** GO has no title field. `dmu.name` is the body that meets, which is what the
+ * other suppliers use as a title too. `description` is free text in HTML: a
+ * notice, a location, or an empty paragraph (#361). It stays available as the
+ * description and only names the meeting when the body is missing. */
+function goMeetingName(meeting: GoMeeting): string {
+  const body = meeting.dmu?.name?.trim();
+  if (body) {
+    return body;
+  }
+  const description = htmlToText(meeting.description ?? "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return description || "Vergadering";
+}
+
 export function normalizeGoMeeting(
   source: SourceDefinitionBase,
   meeting: GoMeeting,
@@ -173,9 +189,7 @@ export function normalizeGoMeeting(
   return {
     id,
     type: "Meeting",
-    name: meeting.description?.trim()
-      ? meeting.description.trim()
-      : `Vergadering - ${meeting.dmu?.name ?? "onbekend"} - ${startDate}`,
+    name: goMeetingName(meeting),
     classification: ["Agenda"],
     description: meeting.description,
     location: meeting.location?.trim() || undefined,

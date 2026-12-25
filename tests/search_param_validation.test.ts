@@ -156,3 +156,8 @@ Deno.test("a search without query and organization is refused and names a mistyp
   const specific = await body("sort=bogus");
   assert(specific.code === "unknown_sort", "a more specific refusal still wins");
 });
+
+Deno.test("an import-only collection source is refused instead of answering zero", async () => {
+  const payload = await body("organization=all_notubiz");
+  assert(payload.code === "unknown_organization", JSON.stringify(payload));
+});

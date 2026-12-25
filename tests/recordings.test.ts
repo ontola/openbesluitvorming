@@ -4,6 +4,7 @@ import {
   compactEntityPayload,
   projectEntityCommitToQuickwitDocuments,
 } from "../src/quickwit/project.ts";
+import { normalizeNotubizRecording } from "../src/notubiz/recordings.ts";
 import { getNotubizSource } from "../src/sources/index.ts";
 import type { RecordingEntity } from "../src/types.ts";
 
@@ -194,4 +195,25 @@ Deno.test("media_only skips the document and motion passes", async () => {
   assertEquals(bundle.stats.recording_count, 1, "the recording is counted");
   assertEquals(bundle.stats.document_count, 0, "no documents");
   assertEquals(bundle.stats.meeting_count, 1, "the meeting is still counted as scanned");
+});
+
+Deno.test("a recording's content type comes from its file, not from audio or video alone", () => {
+  const contentType = (media_type: string, file?: string) =>
+    normalizeNotubizRecording(
+      getNotubizSource("haarlem"),
+      { id: "meeting:1", type: "Meeting", name: "Raad" } as never,
+      {},
+      {
+        id: 1,
+        event_id: 1,
+        media_type,
+        download_url: file && `api.notubiz.nl/media/download?folder=Haarlem&file=${file}`,
+      },
+    ).content_type;
+
+  assertEquals(contentType("audio", "21.05.15 Raad.aac"), "audio/aac", "aac");
+  assertEquals(contentType("audio", "21.05.15 Raad.mp4"), "audio/mp4", "audio in mp4");
+  assertEquals(contentType("video", "21.05.15 Raad.MP4"), "video/mp4", "video");
+  assertEquals(contentType("audio", "21.05.15 Raad"), undefined, "unknown extension");
+  assertEquals(contentType("video"), undefined, "no file");
 });
