@@ -523,7 +523,7 @@ Current tested provisioning path:
 Current server created:
 
 - name: `woozi-1`
-- server type: `cpx32`
+- server type: `cpx42` (rescaled from `cpx32` in December 2026, disk size kept)
 - location: `fsn1`
 - image: `docker-ce`
 - ipv4: `91.98.32.151`

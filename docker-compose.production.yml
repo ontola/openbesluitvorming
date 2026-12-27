@@ -75,7 +75,10 @@ services:
     # See caddy's cpu_shares comment: same priority-under-contention reasoning.
     cpu_shares: 2048
     environment:
-      DENO_V8_FLAGS: --max-old-space-size=1024
+      # Raised from 1024 with the move to a 16 GB host (December 2026): the
+      # process hit that limit 57 times in two and a half days, and each crash
+      # takes the site down until the container is back.
+      DENO_V8_FLAGS: --max-old-space-size=2048
       PORT: 8787
       QUICKWIT_URL: http://quickwit:7280
       # Which index this container reads, and which projection it scopes
