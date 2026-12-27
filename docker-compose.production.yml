@@ -116,8 +116,8 @@ services:
       WOOZI_IBABS_THROTTLE_BASE_MS: ${WOOZI_IBABS_THROTTLE_BASE_MS:-3000}
       WOOZI_IBABS_BREAKER_PATH: /data/ibabs-breaker.json
       # Error reports and feedback (src/error_reporting.ts). A DSN is not a
-      # secret, it only lets you send. Off until it is set in .env.
-      WOOZI_SENTRY_DSN: ${WOOZI_SENTRY_DSN:-}
+      # secret, it only lets you send. Set it empty in .env to turn this off.
+      WOOZI_SENTRY_DSN: ${WOOZI_SENTRY_DSN-https://492b092821e27f94cfeeac2c14ecbd03@o4512674942418944.ingest.de.sentry.io/4512674944712784}
       WOOZI_SENTRY_ENVIRONMENT: production
       WOOZI_IMAGE: ${OPENBESLUITVORMING_IMAGE:-}
       OTEL_DENO: ${OTEL_DENO:-true}
@@ -212,8 +212,8 @@ services:
       WOOZI_IBABS_COOLDOWN_MS: ${WOOZI_IBABS_COOLDOWN_MS:-60000}
       WOOZI_IBABS_BREAKER_PATH: /data/ibabs-breaker.json
       # Error reports and feedback (src/error_reporting.ts). A DSN is not a
-      # secret, it only lets you send. Off until it is set in .env.
-      WOOZI_SENTRY_DSN: ${WOOZI_SENTRY_DSN:-}
+      # secret, it only lets you send. Set it empty in .env to turn this off.
+      WOOZI_SENTRY_DSN: ${WOOZI_SENTRY_DSN-https://492b092821e27f94cfeeac2c14ecbd03@o4512674942418944.ingest.de.sentry.io/4512674944712784}
       WOOZI_SENTRY_ENVIRONMENT: production
       WOOZI_IMAGE: ${OPENBESLUITVORMING_IMAGE:-}
       OTEL_DENO: ${OTEL_DENO:-true}

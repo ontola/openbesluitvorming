@@ -1077,11 +1077,13 @@ cloud-init when `TF_VAR_signoz_ingestion_key` is set at apply time.
 
 Uncaught errors, 5xx answers, browser errors and the feedback form go to the
 Sentry project `openbesluitvorming`, sent by the web and worker containers
-(`src/error_reporting.ts`). Set `WOOZI_SENTRY_DSN` in `/opt/woozi/.env` and
-recreate both containers to turn it on; empty turns it off, and the feedback
-form then points to GitHub. `/meldingen/status` says which it is.
+(`src/error_reporting.ts`). The project lives in the EU organisation
+`ontola-eu`. Its DSN is the default in `docker-compose.production.yml`; a DSN
+can only send events, so it is not a secret. To turn reporting off, set
+`WOOZI_SENTRY_DSN=` (empty) in `/opt/woozi/.env` and recreate both containers;
+the feedback form then points to GitHub. `/meldingen/status` says which it is.
 
-After turning it on, check both routes once: send a message through the
+After the first deploy, check both routes once: send a message through the
 feedback button, and run
 `dispatchEvent(new ErrorEvent("error", { error: ... }))` with an error raised
 from a script of the site. A repeat of the same error is sent at most once a
