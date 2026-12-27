@@ -298,3 +298,24 @@ Deno.test("GemeenteOplossingenExtractor keeps a run partial when only some chunk
     globalThis.fetch = originalFetch;
   }
 });
+
+Deno.test("a GO meeting is titled after the body that meets, not its HTML notice", () => {
+  const source = makeSource();
+  const name = (fields: Record<string, unknown>) =>
+    normalizeGoMeeting(source, { id: 42, date: "2025-11-11", ...fields } as never).name;
+  const dmu = { id: 10, name: "Gemeenteraad Dordrecht" };
+
+  assert(
+    name({ dmu, description: "<p>De voorzitter nodigt u uit</p>" }) === dmu.name,
+    "the notice belongs in the description",
+  );
+  assert(name({ dmu }) === dmu.name, "no timestamp in the title");
+  assert(
+    name({ description: "<p>Raad &amp;<br>commissies</p>" }) === "Raad & commissies",
+    "without a body the description is used as plain text",
+  );
+  assert(
+    name({ description: "<p>&nbsp;</p>" }) === "Vergadering",
+    "an empty paragraph is no title",
+  );
+});

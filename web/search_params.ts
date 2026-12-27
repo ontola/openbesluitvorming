@@ -88,7 +88,11 @@ export function validateSearchParams(url: URL): Response | null {
     // source can be withdrawn from importing and still hold years of indexed
     // data that searches perfectly well. Dongen is exactly that, and getSource
     // rejects it.
-    const known = listAdminSourceOptions().some((source) => source.key === organization);
+    // The `all_*` collections only exist for the admin import screen. No document
+    // carries such a key, so accepting one answered an exact zero (#349).
+    const known = listAdminSourceOptions().some(
+      (source) => source.key === organization && !source.isAggregate,
+    );
     if (!known) {
       return badRequest(
         "unknown_organization",

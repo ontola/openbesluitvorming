@@ -134,6 +134,38 @@ function recordingName(meeting: MeetingEntity): string {
   return meeting.name;
 }
 
+const AUDIO_CONTENT_TYPES: Record<string, string> = {
+  aac: "audio/aac",
+  m4a: "audio/mp4",
+  mp3: "audio/mpeg",
+  mp4: "audio/mp4",
+  wav: "audio/wav",
+  wma: "audio/x-ms-wma",
+};
+
+const VIDEO_CONTENT_TYPES: Record<string, string> = {
+  m4v: "video/mp4",
+  mp4: "video/mp4",
+  webm: "video/webm",
+  wmv: "video/x-ms-wmv",
+};
+
+/** Reads the content type off the file name; `media_type` only says audio or
+ * video, and most audio is AAC rather than MP3 (#366). An unknown extension
+ * gives no content type, because a missing value beats a wrong one. */
+function recordingContentType(media: NotubizMedia): string | undefined {
+  const url = media.download_url ? notubizMediaUrl(media.download_url) : undefined;
+  const extension = [media.filename, url]
+    .map((value) => value?.match(/\.([a-z0-9]{2,4})(?=$|[?#&])/gi)?.at(-1))
+    .find((value) => value !== undefined)
+    ?.slice(1)
+    .toLowerCase();
+  if (!extension) {
+    return undefined;
+  }
+  return (media.media_type === "audio" ? AUDIO_CONTENT_TYPES : VIDEO_CONTENT_TYPES)[extension];
+}
+
 /** Builds the Recording entity for one Notubiz media file.
  *
  * `transcript` is the raw SRT when the meeting has one. Speakers are optional:
@@ -175,7 +207,7 @@ export function normalizeNotubizRecording(
     // hand consumers something that is not a URL.
     media_url: media.download_url ? notubizMediaUrl(media.download_url) : undefined,
     stream_url: notubizStreamUrl(media),
-    content_type: media.media_type === "audio" ? "audio/mpeg" : "video/mp4",
+    content_type: recordingContentType(media),
     size_in_bytes: media.file_size,
     transcript_language: segments.length > 0 ? "nl" : undefined,
     // Notubiz publishes machine transcription only; Company Webcast is the one
