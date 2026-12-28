@@ -42,6 +42,7 @@ import { filterStatusBySource, getStatus } from "./status_api.ts";
 import { DCAT_CONTENT_TYPES, getDcatCatalog, negotiateDcatFormat } from "./dcat_api.ts";
 import { RATE_LIMIT_PAGE_UNIT, RateLimiter, type RateVerdict, requestCost } from "./rate_limit.ts";
 import { apiError } from "./api_errors.ts";
+import { listPublicSources } from "./sources_api.ts";
 import { handleOdsPing } from "./ods_ping.ts";
 import { validateSearchParams } from "./search_params.ts";
 import { entityGoneResponse, sourceKeyOfEntityId } from "./entity_gone.ts";
@@ -357,9 +358,7 @@ async function handleRequest(request: Request): Promise<Response> {
 
   if (url.pathname === "/api/sources") {
     const implementedOnly = url.searchParams.get("implemented") === "true";
-    const sources = listAdminSourceOptions().filter(
-      (source) => !source.isAggregate && (implementedOnly ? source.implemented : true),
-    );
+    const sources = listPublicSources({ implementedOnly });
     return Response.json({ sources } satisfies AdminSourcesResponse);
   }
 

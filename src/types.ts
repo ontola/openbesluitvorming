@@ -691,6 +691,8 @@ export interface AdminSourceOption {
   organizationType: string;
   implemented: boolean;
   isAggregate?: boolean;
+  /** Other source keys a search on this one also returns. */
+  includedSourceKeys?: string[];
 }
 
 export interface AdminRunsResponse {
@@ -765,10 +767,16 @@ export interface SearchResult {
   entityType: string;
   entityTypeLabel: string;
   organization: string;
+  /** Source key behind the `organization` label. A search on one organization
+   * also returns the bodies merged into it, so it can differ from the filter. */
+  organizationKey?: string;
   date: string;
   title: string;
   summary: string;
   summaryHtml?: string;
+  /** Only set when `summary` was spoken rather than written. */
+  summarySource?: "transcript";
+  transcriptKind?: RecordingEntity["transcript_kind"];
   sortDate?: string;
   downloadUrl?: string;
   matchedPage?: number;

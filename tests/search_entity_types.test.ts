@@ -282,3 +282,17 @@ Deno.test("agenda documents that look like a PDF get a link that works (#313)", 
     "nested agenda items too",
   );
 });
+
+Deno.test("only a transcript hit says its summary is spoken word", () => {
+  assertEquals(
+    JSON.stringify(
+      __test__.transcriptOrigin({
+        entity_type: "Recording",
+        payload: { transcript_kind: "asr" },
+      }),
+    ),
+    JSON.stringify({ summarySource: "transcript", transcriptKind: "asr" }),
+    "transcript hit",
+  );
+  assertEquals(__test__.transcriptOrigin({ entity_type: "Meeting" }), undefined, "agenda hit");
+});

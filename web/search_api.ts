@@ -1078,6 +1078,17 @@ function searchResultEntityType(hit: SearchHit): string {
   return hit.entity_type ?? "Unknown";
 }
 
+/** A transcript hit is presented as its meeting, so it has to say that its
+ * summary is spoken word, usually written out by a machine (#358). */
+function transcriptOrigin(
+  hit: SearchHit,
+): Pick<SearchResult, "summarySource" | "transcriptKind"> | undefined {
+  if (hit.entity_type !== "Recording") {
+    return undefined;
+  }
+  return { summarySource: "transcript", transcriptKind: hit.payload?.transcript_kind };
+}
+
 function preferIndexedHit(existing: IndexedHit | undefined, candidate: IndexedHit): boolean {
   if (!existing) {
     return true;
@@ -1300,6 +1311,7 @@ async function collectSearchWindow(
       const result: SearchResult = {
         entityId: resultEntityId,
         organization: displayOrganization(document),
+        organizationKey: document.source_key,
         entityType: normalizedEntityType,
         entityTypeLabel: entityTypeLabel(normalizedEntityType),
         date: formatDate(document.start_date),
@@ -1311,6 +1323,7 @@ async function collectSearchWindow(
             : "Ongetitelde vergadering"),
         summary: snippet ? snippet.text : summarizeContent(document.content),
         summaryHtml: snippet?.html,
+        ...transcriptOrigin(document),
         downloadUrl: document.payload?.media_urls?.[0]?.url ?? document.payload?.original_url,
         matchedPage: document.entity_type === "DocumentPage" ? document.page_number : undefined,
         pageCount: document.payload?.derived_content?.page_count,
@@ -2306,6 +2319,7 @@ export const __test__ = {
   entityTypeLabel,
   searchResultEntityId,
   searchResultEntityType,
+  transcriptOrigin,
   preferIndexedHit,
   withDownloadUrls,
   entitySourceUrl,
