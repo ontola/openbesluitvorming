@@ -192,7 +192,7 @@ export const sourceCatalog = [
   {
     sourceRef: "gemeenteoplossingen:gemeente:hardinxveld-giessendam",
     key: "hardinxveld-giessendam",
-    label: "Hardinxveld Giessendam",
+    label: "Hardinxveld-Giessendam",
     sourceName: "Hardinxveld Giessendam",
     supplier: "gemeenteoplossingen",
     organizationType: "gemeente",
@@ -751,7 +751,7 @@ export const sourceCatalog = [
   {
     sourceRef: "ibabs:gemeente:borger-odoorn",
     key: "borger-odoorn",
-    label: "Borger Odoorn",
+    label: "Borger-Odoorn",
     sourceName: "Borger Odoorn",
     supplier: "ibabs",
     organizationType: "gemeente",
@@ -1037,7 +1037,7 @@ export const sourceCatalog = [
   {
     sourceRef: "ibabs:gemeente:edam-volendam",
     key: "edam-volendam",
-    label: "Edam Volendam",
+    label: "Edam-Volendam",
     sourceName: "Edam Volendam",
     supplier: "ibabs",
     organizationType: "gemeente",
@@ -1065,7 +1065,7 @@ export const sourceCatalog = [
   {
     sourceRef: "ibabs:gemeente:eijsden-margraten",
     key: "eijsden-margraten",
-    label: "Eijsden Margraten",
+    label: "Eijsden-Margraten",
     sourceName: "Eijsden Margraten",
     supplier: "ibabs",
     organizationType: "gemeente",
@@ -1121,7 +1121,7 @@ export const sourceCatalog = [
   {
     sourceRef: "ibabs:gemeente:etten-leur",
     key: "etten-leur",
-    label: "Etten Leur",
+    label: "Etten-Leur",
     sourceName: "Etten Leur",
     supplier: "ibabs",
     organizationType: "gemeente",
@@ -1208,7 +1208,7 @@ export const sourceCatalog = [
   {
     sourceRef: "ibabs:gemeente:gulpen-wittem",
     key: "gulpen-wittem",
-    label: "Gulpen Wittem",
+    label: "Gulpen-Wittem",
     sourceName: "Gulpen Wittem",
     supplier: "ibabs",
     organizationType: "gemeente",
@@ -1390,7 +1390,7 @@ export const sourceCatalog = [
   {
     sourceRef: "ibabs:gemeente:kaag_en_brasssem",
     key: "kaag_en_brasssem",
-    label: "Kaag En Brasssem",
+    label: "Kaag en Braassem",
     sourceName: "Kaag En Brasssem",
     supplier: "ibabs",
     organizationType: "gemeente",
@@ -1488,7 +1488,7 @@ export const sourceCatalog = [
   {
     sourceRef: "ibabs:gemeente:leidschendam-voorburg",
     key: "leidschendam-voorburg",
-    label: "Leidschendam Voorburg",
+    label: "Leidschendam-Voorburg",
     sourceName: "Leidschendam Voorburg",
     supplier: "ibabs",
     organizationType: "gemeente",
@@ -1642,7 +1642,7 @@ export const sourceCatalog = [
   {
     sourceRef: "ibabs:gemeente:midden-delfland",
     key: "midden-delfland",
-    label: "Midden Delfland",
+    label: "Midden-Delfland",
     sourceName: "Midden Delfland",
     supplier: "ibabs",
     organizationType: "gemeente",
@@ -2842,7 +2842,7 @@ export const sourceCatalog = [
   {
     sourceRef: "notubiz:gemeente:alphen-chaam",
     key: "alphen-chaam",
-    label: "Alphen Chaam",
+    label: "Alphen-Chaam",
     sourceName: "Alphen Chaam",
     supplier: "notubiz",
     organizationType: "gemeente",
@@ -3548,7 +3548,7 @@ export const sourceCatalog = [
   {
     sourceRef: "notubiz:gemeente:hendrik-ido-ambacht",
     key: "hendrik-ido-ambacht",
-    label: "Hendrik Ido Ambacht",
+    label: "Hendrik-Ido-Ambacht",
     sourceName: "Hendrik Ido Ambacht",
     supplier: "notubiz",
     organizationType: "gemeente",
@@ -3834,7 +3834,7 @@ export const sourceCatalog = [
   {
     sourceRef: "notubiz:gemeente:midden-groningen",
     key: "midden-groningen",
-    label: "Midden Groningen",
+    label: "Midden-Groningen",
     sourceName: "Midden Groningen",
     supplier: "notubiz",
     organizationType: "gemeente",
@@ -3848,7 +3848,7 @@ export const sourceCatalog = [
   {
     sourceRef: "notubiz:gemeente:neder-betuwe",
     key: "neder-betuwe",
-    label: "Neder Betuwe",
+    label: "Neder-Betuwe",
     sourceName: "Neder Betuwe",
     supplier: "notubiz",
     organizationType: "gemeente",

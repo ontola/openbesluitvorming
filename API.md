@@ -236,7 +236,7 @@ The recommended search endpoint. Returns grouped, deduplicated results with docu
 | Parameter | Type | Description |
 |-----------|------|-------------|
 | `query` | string | Search query. Required **unless** `organization` is given — a source key on its own browses that source without a search term. |
-| `organization` | string | Filter by source key (e.g. `soest`, `amsterdam`). Case-sensitive; an unknown key returns `400`. See [`/api/sources`](#sources). |
+| `organization` | string | Filter by source key (e.g. `soest`, `amsterdam`). Case-sensitive; an unknown key returns `400`, with a hint when only the case, hyphens or underscores differ. Also returns organizations merged into this one and bodies that are part of it: `amsterdam` includes `weesp` and `amsterdam_weesp`. See `includedSourceKeys` in [`/api/sources`](#sources). |
 | `entityType` | string | Filter by type: `Meeting`, `Document`, `Motion` or `Recording` (spoken word; matches resolve to their meeting). Case-sensitive; any other value returns `400`. |
 | `sort` | string | Sort order: `date_desc` (default), `date_asc`, `title_asc` or `relevance`. Any other value returns `400`. `title_asc` orders the fetched window rather than the whole result set. |
 | `dateFrom` | string | Earliest date, `YYYY-MM-DD` only (e.g. `2024-01-01`), inclusive. Filters on the result's `sortDate`, see [What the date is](#what-the-date-is). A value that is not a calendar date returns `400`; a time or time zone on the end is not accepted. |
@@ -264,6 +264,7 @@ curl "https://openbesluitvorming.nl/api/search?query=begroting&organization=soes
       "entityType": "Document",
       "entityTypeLabel": "Document",
       "organization": "Soest",
+      "organizationKey": "soest",
       "date": "7 november 2024",
       "sortDate": "2024-11-07T19:00:00Z",
       "title": "Raadsvoorstel begroting 2024",
@@ -281,6 +282,13 @@ curl "https://openbesluitvorming.nl/api/search?query=begroting&organization=soes
   "hasMore": true
 }
 ```
+
+A search without `entityType` also reads the transcripts of recordings. Such a
+match is returned as its `Meeting`, with the spoken fragment as `summary`. It
+then carries `"summarySource": "transcript"` and `transcriptKind`: `asr` for
+automatic speech recognition, `corrected` for a transcript edited by a person.
+Text marked `asr` is not an approved record of the meeting. Other results do not
+have these fields.
 
 `totalCount` is how many results match; `reachableCount` is how many of them
 paging can reach. They differ only when `totalIsApproximate` is `true`: the
@@ -367,6 +375,9 @@ Lists all configured data sources.
   ]
 }
 ```
+
+A source whose search also returns other sources lists them in
+`includedSourceKeys`, for example `["weesp", "amsterdam_weesp"]` on `amsterdam`.
 
 ---
 

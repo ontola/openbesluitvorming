@@ -166,3 +166,12 @@ Deno.test("every municipality carries its own well-formed CBS code", () => {
   }
   assert(getCatalogSourceByKey("dordrecht").cbsId === "GM0505", "expected Dordrecht's CBS code");
 });
+
+Deno.test("hyphenated municipalities are labelled with their official name", () => {
+  // The label is what a reader or a program looks an organization up by (#372).
+  assert(getCatalogSourceByKey("neder-betuwe").label === "Neder-Betuwe", "hyphen kept");
+  assert(
+    getCatalogSourceByKey("kaag_en_brasssem").label === "Kaag en Braassem",
+    "typo only in key",
+  );
+});
