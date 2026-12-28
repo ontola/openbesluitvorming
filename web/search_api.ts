@@ -10,7 +10,7 @@ import type {
   SearchResult,
 } from "../src/types.ts";
 import { getConfigValue } from "../src/config.ts";
-import { getExportLog } from "../src/exports/log.ts";
+import { countLiveEntitiesOffThread } from "../src/exports/live_counts.ts";
 import { resultContradictsTally } from "../src/motions/normalize.ts";
 import { NotubizClient } from "../src/notubiz/client.ts";
 import { normalizeNotubizAgendaItems } from "../src/notubiz/normalize.ts";
@@ -2297,7 +2297,7 @@ async function computeIndexStats(): Promise<IndexStats> {
   // every entity at least once).
   let uniqueDocumentCount = 0;
   try {
-    uniqueDocumentCount = (await getExportLog()).countLiveEntities("document:");
+    uniqueDocumentCount = await countLiveEntitiesOffThread("document:");
   } catch {
     // No export log (e.g. read-only local setup): keep the Quickwit count.
   }
