@@ -48,6 +48,7 @@ import { handleOdsPing } from "./ods_ping.ts";
 import { validateSearchParams } from "./search_params.ts";
 import { entityGoneResponse, sourceKeyOfEntityId } from "./entity_gone.ts";
 import { SearchTimeoutError } from "../src/quickwit/client.ts";
+import { PdfFetchCache } from "./pdf_fetch_cache.ts";
 import { phraseSearchSlots, SearchGate } from "./search_gate.ts";
 import { createOpsHandler, OPS_PATH_PREFIX } from "./ops_api.ts";
 import { fetchExtractorStats } from "./extractors.ts";
@@ -62,7 +63,11 @@ const port = Number(Deno.env.get("PORT") ?? "8787");
 const storage = await ObjectStorageClient.fromEnvironment();
 
 // Short-lived cache to deduplicate concurrent PDF downloads for the same document.
-const pdfFetchCache = new Map<string, Promise<Uint8Array>>();
+const pdfFetchCache = new PdfFetchCache(downloadPdf, {
+  maxBytes: 256 * 1024 * 1024,
+  maxDownloads: 8,
+  ttlMs: 30_000,
+});
 
 function toResponseBuffer(bytes: Uint8Array): ArrayBuffer {
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
@@ -224,22 +229,17 @@ async function measureTiming<T>(
   }
 }
 
-function cachedFetchPdf(pdfUrl: string): Promise<Uint8Array> {
-  if (!pdfFetchCache.has(pdfUrl)) {
-    const promise = fetch(pdfUrl, { redirect: "follow" })
-      .then((r) => {
-        if (!r.ok) throw new Error(`PDF ophalen mislukt: ${r.status}`);
-        return r.arrayBuffer();
-      })
-      .then((ab) => new Uint8Array(ab))
-      .catch((err) => {
-        pdfFetchCache.delete(pdfUrl);
-        throw err;
-      });
-    pdfFetchCache.set(pdfUrl, promise);
-    setTimeout(() => pdfFetchCache.delete(pdfUrl), 30_000);
+async function downloadPdf(pdfUrl: string): Promise<Uint8Array> {
+  // Covers the body too: a stalled download would otherwise hold its slot.
+  const response = await fetch(pdfUrl, {
+    redirect: "follow",
+    signal: AbortSignal.timeout(60_000),
+  });
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new Error(`PDF ophalen mislukt: ${response.status}`);
   }
-  return pdfFetchCache.get(pdfUrl)!;
+  return new Uint8Array(await response.arrayBuffer());
 }
 
 const reconciledRuns = await reconcileInterruptedRuns();
@@ -805,7 +805,7 @@ async function handleRequest(request: Request): Promise<Response> {
       }
 
       const pdfBytes = await measureTiming(metrics, "pdf_fetch", () =>
-        cachedFetchPdf(pdfInfo.pdfUrl!),
+        pdfFetchCache.get(pdfInfo.pdfUrl!),
       );
 
       let renderedPage: Awaited<ReturnType<typeof renderPdfPageJpeg>>;
