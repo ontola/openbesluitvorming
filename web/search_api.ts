@@ -26,6 +26,8 @@ import { ObjectStorageClient } from "../src/storage/s3.ts";
 import { readTranscript } from "../src/recordings/storage.ts";
 import { pdfPageCacheKey } from "../src/documents/thumbnails.ts";
 import { futureDateHorizon } from "../src/util/plausible_date.ts";
+import { parseStoredPageChunks } from "../src/pipeline/reindex.ts";
+import { type PageRange, selectPages } from "./entity_pages.ts";
 import { getTakenDownIds, isTakenDown } from "./taken_down.ts";
 
 type SearchHit = {
@@ -38,6 +40,7 @@ type SearchHit = {
   projection_version?: string;
   name?: string;
   organization?: string;
+  committee?: string;
   start_date?: string;
   content?: string;
   file_name?: string;
@@ -53,6 +56,7 @@ type SearchHit = {
     }>;
     derived_content?: {
       markdown_key?: string;
+      page_chunks_key?: string;
       page_count?: number;
       source_page_count?: number;
       transcript_key?: string;
@@ -66,6 +70,7 @@ type SearchHit = {
     chapters?: MeetingRecording["chapters"];
     speakers?: MeetingRecording["speakers"];
     is_referenced_by?: string;
+    committee?: string;
     date_modified?: string;
     agenda?: MeetingAgendaItem[];
     motion_type?: string;
@@ -1765,11 +1770,16 @@ export async function searchMeetings(
 
 export async function getEntityContent(
   entityId: string,
-  /** Internal: stops a motion's attachment lookup from recursing. An
-   * attachment that itself advertises one would otherwise loop forever, and a
-   * self-referential id is enough to hang the request. */
-  resolveAttachment = true,
+  options: {
+    /** Internal: stops a motion's attachment lookup from recursing. An
+     * attachment that itself advertises one would otherwise loop forever, and a
+     * self-referential id is enough to hang the request. */
+    resolveAttachment?: boolean;
+    /** Answer with these pages instead of the whole text (#384). */
+    pages?: PageRange;
+  } = {},
 ): Promise<EntityContentResponse | null> {
+  const { resolveAttachment = true, pages: pageRange } = options;
   const quickwit = new QuickwitClient();
   const response = await quickwit.search(
     `projection_version:${escapeTerm(currentProjectionVersion())} AND entity_id:${escapeTerm(entityId)}`,
@@ -1793,9 +1803,22 @@ export async function getEntityContent(
     : undefined;
 
   let markdownText: string | undefined;
+  let pages: EntityContentResponse["pages"];
+  let pageCount = hit.payload?.derived_content?.page_count;
   const markdownKey = hit.payload?.derived_content?.markdown_key;
+  const pageChunksKey = hit.payload?.derived_content?.page_chunks_key;
 
-  if (markdownKey) {
+  if (pageRange) {
+    if (pageChunksKey) {
+      const storage = await ObjectStorageClient.fromEnvironment();
+      const raw = await storage.getObjectText(pageChunksKey);
+      const chunks = raw ? parseStoredPageChunks(raw) : null;
+      if (chunks) {
+        pages = selectPages(chunks, pageRange);
+        pageCount ??= chunks.length;
+      }
+    }
+  } else if (markdownKey) {
     const storage = await ObjectStorageClient.fromEnvironment();
     markdownText = await storage.getObjectText(markdownKey);
   }
@@ -1843,6 +1866,7 @@ export async function getEntityContent(
   }
 
   const motions = hit.entity_type === "Meeting" ? await getMeetingMotions(entityId) : undefined;
+  const committee = hit.entity_type === "Meeting" ? await getMeetingCommittee(hit) : undefined;
   const recordings =
     hit.entity_type === "Meeting" ? await getMeetingRecordings(entityId) : undefined;
   const motion = hit.entity_type === "Motion" ? motionFromHit(hit) : undefined;
@@ -1854,7 +1878,7 @@ export async function getEntityContent(
   let motionAttachment: EntityContentResponse | null = null;
   const attachmentId = hit.payload?.attachment?.[0];
   if (motion && resolveAttachment && attachmentId && attachmentId !== entityId) {
-    motionAttachment = await getEntityContent(attachmentId, false);
+    motionAttachment = await getEntityContent(attachmentId, { resolveAttachment: false });
   }
 
   return {
@@ -1877,17 +1901,43 @@ export async function getEntityContent(
     // Fall back to the attachment's text and file for a motion; its own
     // fields are always empty.
     markdownText: markdownText ?? motionAttachment?.markdownText,
+    pages,
+    pageCount,
+    sourcePageCount: hit.payload?.derived_content?.source_page_count,
     downloadUrl: downloadUrl ?? motionAttachment?.downloadUrl,
     contentType: contentType ?? motionAttachment?.contentType,
     pdfUrl: pdfUrl ?? motionAttachment?.pdfUrl,
     pdfEntityId: pdfUrl ? undefined : motionAttachment?.entityId,
     meetingId: parentMeetingId(hit),
+    committee,
     sourceUrl: entitySourceUrl(hit, hit.entity_id ?? entityId),
     agenda: withDownloadUrls(agenda),
     motions: motions && motions.length > 0 ? motions : undefined,
     recordings: recordings && recordings.length > 0 ? recordings : undefined,
     motion,
   };
+}
+
+/** The body that meets, with its name (#361). A meeting only stores the id. The
+ * name is an extra: a failing lookup leaves it out and keeps the meeting. */
+async function getMeetingCommittee(hit: SearchHit): Promise<EntityContentResponse["committee"]> {
+  const id = hit.committee ?? hit.payload?.committee;
+  if (!id) {
+    return undefined;
+  }
+  try {
+    const response = await new QuickwitClient().search(
+      `projection_version:${escapeTerm(currentProjectionVersion())} AND entity_id:${escapeTerm(id)}`,
+      8,
+    );
+    return { id, name: dedupeLatestHits(response.hits as SearchHit[])[0]?.name };
+  } catch (error) {
+    console.warn(
+      `[detail] committee lookup failed for ${id}:`,
+      error instanceof Error ? error.message : error,
+    );
+    return { id };
+  }
 }
 
 /** The meeting an entity hangs off, and only a meeting (#424).

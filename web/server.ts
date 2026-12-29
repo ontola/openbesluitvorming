@@ -42,6 +42,7 @@ import { filterStatusBySource, getStatus } from "./status_api.ts";
 import { DCAT_CONTENT_TYPES, getDcatCatalog, negotiateDcatFormat } from "./dcat_api.ts";
 import { RATE_LIMIT_PAGE_UNIT, RateLimiter, type RateVerdict, requestCost } from "./rate_limit.ts";
 import { apiError } from "./api_errors.ts";
+import { parsePageRange } from "./entity_pages.ts";
 import { listPublicSources } from "./sources_api.ts";
 import { handleOdsPing } from "./ods_ping.ts";
 import { validateSearchParams } from "./search_params.ts";
@@ -979,9 +980,23 @@ async function handleRequest(request: Request): Promise<Response> {
   ) {
     const metrics: ServerTimingMetric[] = [];
     const entityId = decodeURIComponent(url.pathname.replace("/api/entities/", ""));
+    const pagesParam = url.searchParams.get("pages");
+    const pages = pagesParam === null ? undefined : parsePageRange(pagesParam);
+    if (pages === null) {
+      return withServerTiming(
+        apiError(
+          "invalid_page_number",
+          400,
+          `Parameter pages moet een pagina of bereik zijn, zoals 3 of 3-5, kreeg "${pagesParam}".`,
+        ),
+        requestStart,
+      );
+    }
 
     try {
-      const content = await measureTiming(metrics, "content", () => getEntityContent(entityId));
+      const content = await measureTiming(metrics, "content", () =>
+        getEntityContent(entityId, { pages }),
+      );
       if (!content) {
         const sourceKey = sourceKeyOfEntityId(entityId);
         const gone = sourceKey
@@ -992,6 +1007,29 @@ async function handleRequest(request: Request): Promise<Response> {
         }
         return withServerTiming(
           apiError("entity_not_found", 404, "Resultaat niet gevonden"),
+          requestStart,
+          metrics,
+        );
+      }
+      if (pages && !content.pages) {
+        return withServerTiming(
+          apiError(
+            "pages_not_available",
+            404,
+            "Van dit item is geen tekst per pagina beschikbaar.",
+            {
+              hint: "Laat `pages` weg voor de hele tekst.",
+            },
+          ),
+          requestStart,
+          metrics,
+        );
+      }
+      if (content.pages?.length === 0) {
+        return withServerTiming(
+          apiError("pdf_page_not_found", 404, "Pagina niet gevonden", {
+            pageCount: content.pageCount,
+          }),
           requestStart,
           metrics,
         );
