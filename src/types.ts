@@ -858,10 +858,18 @@ export interface EntityContentResponse {
   dateModified?: string;
   dateModifiedIso?: string;
   markdownText?: string;
+  /** Instead of `markdownText`, when the request asked for pages. */
+  pages?: { pageNumber: number; markdown: string }[];
+  /** Pages with extracted text, and the document's own length where it is
+   * longer than that. */
+  pageCount?: number;
+  sourcePageCount?: number;
   downloadUrl?: string;
   contentType?: string;
   pdfUrl?: string;
   meetingId?: string;
+  /** The body that meets, when the entity is a Meeting. */
+  committee?: { id: string; name?: string };
   /** Where this entity is published at the source: the supplier's portal page
    * for a meeting, the supplier's file for a document (#340). */
   sourceUrl?: string;

@@ -154,7 +154,7 @@ added as needed; an existing one is not renamed or removed without a note here.
 | `invalid_offset` | 400 | `offset` is not an integer, or is negative |
 | `unsupported_phrase_slop` | 400 | `query` uses the proximity notation `"a b"~10` |
 | `missing_query` | 400 | neither `query` nor `organization` was given; the hint names any parameter the API does not know, such as `q` |
-| `invalid_page_number` | 400 | the page number in a PDF page URL is not a positive integer |
+| `invalid_page_number` | 400 | the page number in a PDF page URL is not a positive integer, or `pages` on an entity is not a page or range such as `3` or `3-5` |
 | `invalid_scale` | 400 | `scale` on a PDF page URL is not `1` or `2` |
 | `missing_export_source` | 400 | an export call omitted `source` |
 | `unknown_export_source` | 400 | an export call named a source that does not exist |
@@ -165,6 +165,7 @@ added as needed; an existing one is not renamed or removed without a note here.
 | `route_not_found` | 404 | the path under `/api/` is not an endpoint of this API, for example a typo or an old Open Raadsinformatie path |
 | `pdf_not_found` | 404 | the entity exists but carries no PDF |
 | `pdf_page_not_found` | 404 | the PDF exists but has no such page |
+| `pages_not_available` | 404 | `pages` was asked of an entity whose text is not stored per page; leave `pages` out for the whole text |
 | `unknown_ods_feed` | 404 | `/api/ods/ping` named a feed we do not follow |
 | `entity_removed` | 410 | the entity was removed; the body carries `reason` (as on a delete record in the change feed), `removedAt` and, for a document removed at the source, `meetingId` |
 | `rate_limited` | 429 | budget spent; see [Rate limits](#rate-limits) |
@@ -544,6 +545,12 @@ An entity that was removed answers `410` with code `entity_removed` instead of `
 
 `404` keeps meaning that no entity with that id was ever exported.
 
+**Query parameters:**
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `pages` | string | Documents only: one page (`3`) or a range (`3-5`). The answer then has `pages`, a list of `{"pageNumber": 3, "markdown": "..."}`, instead of `markdownText`. A range past the end stops at the last page; a page without text has an empty `markdown`. Costs 1 unit, like the whole text. Use it with `matchedPage` from a search result. |
+
 **Example:**
 
 ```bash
@@ -562,6 +569,7 @@ curl "https://openbesluitvorming.nl/api/entities/document%3Anotubiz%3Agemeente%3
   "date": "7 november 2024",
   "sortDate": "2024-11-07T19:00:00Z",
   "markdownText": "# Raadsvoorstel begroting 2024\n\n...",
+  "pageCount": 12,
   "downloadUrl": "https://...",
   "contentType": "application/pdf",
   "pdfUrl": "https://...",
@@ -569,6 +577,10 @@ curl "https://openbesluitvorming.nl/api/entities/document%3Anotubiz%3Agemeente%3
   "sourceUrl": "https://api.notubiz.nl/document/12345/1"
 }
 ```
+
+`pageCount` is how many pages have extracted text, which stops at a maximum per
+document; `sourcePageCount` is the document's own length, when known. Either can
+be absent.
 
 `meetingId` is always a meeting id, one `/api/entities` can open. It is absent
 when the document hangs off no meeting: a register entry (ingekomen stukken,
@@ -588,6 +600,7 @@ such a document is the organization.
   "date": "7 november 2024",
   "sortDate": "2024-11-07T19:00:00Z",
   "sourceUrl": "https://soest.notubiz.nl/vergadering/830424/Raadsvergadering",
+  "committee": { "id": "committee:notubiz:gemeente:soest:123", "name": "Gemeenteraad" },
   "agenda": [
     {
       "id": "...",

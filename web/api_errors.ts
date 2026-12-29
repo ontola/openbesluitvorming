@@ -37,6 +37,7 @@ export const API_ERROR_CODES = [
   "route_not_found",
   "pdf_not_found",
   "pdf_page_not_found",
+  "pages_not_available",
   "unknown_ods_feed",
   // 410 — the thing was here and has been removed; the body says why.
   "entity_removed",
