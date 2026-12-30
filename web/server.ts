@@ -52,7 +52,7 @@ import { phraseSearchSlots, SearchGate } from "./search_gate.ts";
 import { createOpsHandler, OPS_PATH_PREFIX } from "./ops_api.ts";
 import { fetchExtractorStats } from "./extractors.ts";
 import { SITEMAP_FILE_PATTERN, SITEMAP_INDEX_KEY, SITEMAP_PREFIX } from "../src/exports/sitemap.ts";
-import { toNdjson } from "../src/exports/ndjson.ts";
+import { exportResponse, parseExportOptions } from "./export_params.ts";
 
 const root = new URL("./", import.meta.url);
 const distRoot = new URL("./dist/", import.meta.url);
@@ -138,15 +138,6 @@ function validateExportSource(sourceKey: string): Response | null {
 function exportLimitParam(url: URL): number | undefined {
   const raw = url.searchParams.get("limit");
   return raw === null ? undefined : Number(raw);
-}
-
-function ndjsonResponse(records: unknown[], headers: Record<string, string>): Response {
-  return new Response(toNdjson(records), {
-    headers: {
-      "content-type": "application/x-ndjson; charset=utf-8",
-      ...headers,
-    },
-  });
 }
 
 function searchRequestMetadata(url: URL): Record<string, unknown> {
@@ -427,6 +418,10 @@ async function handleRequest(request: Request): Promise<Response> {
     if (invalidSource) {
       return invalidSource;
     }
+    const options = parseExportOptions(url, "changes");
+    if (options instanceof Response) {
+      return options;
+    }
     let cursor: string | null;
     try {
       cursor = url.searchParams.get("cursor");
@@ -443,10 +438,15 @@ async function handleRequest(request: Request): Promise<Response> {
       const page = await log.readChanges(sourceKey, {
         cursor,
         limit: exportLimitParam(url),
+        filter: options.filter,
       });
-      return ndjsonResponse(page.records, {
-        "x-next-cursor": page.nextCursor,
-        "x-has-more": String(page.hasMore),
+      return exportResponse(request, page.records, {
+        includePayload: options.includePayload,
+        headers: {
+          "x-next-cursor": page.nextCursor,
+          "x-has-more": String(page.hasMore),
+          "x-head-cursor": page.headCursor,
+        },
       });
     } catch (error) {
       return exportFailure(error, "changes", sourceKey);
@@ -459,16 +459,24 @@ async function handleRequest(request: Request): Promise<Response> {
     if (invalidSource) {
       return invalidSource;
     }
+    const options = parseExportOptions(url, "snapshot");
+    if (options instanceof Response) {
+      return options;
+    }
     try {
       const log = await getExportLog();
       const page = log.readSnapshot(sourceKey, {
         cursor: url.searchParams.get("cursor"),
         limit: exportLimitParam(url),
+        entityTypes: options.filter.entityTypes,
       });
-      return ndjsonResponse(page.records, {
-        "x-next-cursor": page.nextCursor,
-        "x-has-more": String(page.hasMore),
-        "x-changes-cursor": page.changesCursor,
+      return exportResponse(request, page.records, {
+        includePayload: options.includePayload,
+        headers: {
+          "x-next-cursor": page.nextCursor,
+          "x-has-more": String(page.hasMore),
+          "x-changes-cursor": page.changesCursor,
+        },
       });
     } catch (error) {
       return exportFailure(error, "snapshot", sourceKey);

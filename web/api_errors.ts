@@ -30,6 +30,7 @@ export const API_ERROR_CODES = [
   "missing_export_source",
   "unknown_export_source",
   "invalid_export_cursor",
+  "invalid_export_filter",
   "unknown_dcat_format",
   "invalid_ods_ping",
   // 404 — the request was well formed and the thing is not here.
