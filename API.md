@@ -159,6 +159,7 @@ added as needed; an existing one is not renamed or removed without a note here.
 | `missing_export_source` | 400 | an export call omitted `source` |
 | `unknown_export_source` | 400 | an export call named a source that does not exist |
 | `invalid_export_cursor` | 400 | `cursor` was not produced by an earlier export response |
+| `invalid_export_filter` | 400 | `since`, `op`, `entity_type` or `payload` on an export call has a value that does not exist, or a filter was given to the snapshot that only the change feed has |
 | `unknown_dcat_format` | 400 | `format` on `/api/dcat` is not `jsonld`, `turtle` or `rdfxml` |
 | `invalid_ods_ping` | 400 | the body of `/api/ods/ping` is not JSON with a `feedUrl` |
 | `entity_not_found` | 404 | no entity with that id |
@@ -740,6 +741,9 @@ U+2029 inside strings are escaped as `\u0085`, `\u2028` and `\u2029`, so a
 splitter that also breaks on those (such as Python's `str.splitlines()`) still
 sees one record per line. Splitting on `\n` is the safest choice.
 
+Send `Accept-Encoding: gzip` (`curl --compressed`): the records are repetitive
+and shrink to between a fifth and a tenth of their size.
+
 ### `GET /api/export/snapshot`
 
 | Parameter | Type | Description |
@@ -747,6 +751,8 @@ sees one record per line. Splitting on `\n` is the safest choice.
 | `source` | string | Source key (required, see `/api/sources`) |
 | `cursor` | string | `X-Next-Cursor` from the previous page |
 | `limit` | integer | Records per page (default 500, max 1000) |
+| `entity_type` | string | Only these types, comma separated: `Meeting`, `Document`, `Motion`, `Recording`, `Committee`, `Party`, `Person` |
+| `payload` | string | `none` leaves `payload` out of every record |
 
 **Response headers:** `X-Next-Cursor`, `X-Has-More`, `X-Changes-Cursor`
 (cursor to start the changes feed from; take it from the first page).
@@ -758,9 +764,23 @@ sees one record per line. Splitting on `\n` is the safest choice.
 | `source` | string | Source key (required, see `/api/sources`) |
 | `cursor` | string | Position in the change log: the `seq` of the first record to return (inclusive). Omit to start from the beginning. |
 | `limit` | integer | Records per page (default 500, max 1000) |
+| `since` | string | Only records with a `time` from this moment on: `2026-12-01` or `2026-12-01T08:00:00Z` |
+| `op` | string | Only `upsert` or only `delete` records |
+| `entity_type` | string | Only these types, as on the snapshot |
+| `payload` | string | `none` leaves `payload` out of every record |
 
-**Response headers:** `X-Next-Cursor`, `X-Has-More`. An empty body with
-`X-Has-More: false` means you are caught up; store the cursor and poll later.
+**Response headers:** `X-Next-Cursor`, `X-Has-More`, `X-Head-Cursor` (the end of
+the feed). An empty body with `X-Has-More: false` means you are caught up;
+store the cursor and poll later.
+
+With `since`, `op` or `entity_type` a page looks at up to 5000 records and
+returns the ones that match. It can therefore hold fewer records than `limit`,
+**or none at all, while `X-Has-More` is `true`**: follow `X-Next-Cursor` until
+`X-Has-More` is `false`. What a source removed since 20 December:
+
+```bash
+curl --compressed -i "https://openbesluitvorming.nl/api/export/changes?source=texel&since=2026-12-20&op=delete&payload=none"
+```
 
 A `503` with code `export_failed` and a `Retry-After` header means object
 storage did not hand over that part of the log in time. Nothing is wrong with
@@ -1001,11 +1021,10 @@ the votes but no text.
 
 ### Bulk: every motion of a source
 
-For analysis, use the export feed rather than paging search. Entity ids sort
-alphabetically, so `cursor=motion` jumps straight past the documents:
+For analysis, use the export feed rather than paging search:
 
 ```bash
-curl "https://openbesluitvorming.nl/api/export/snapshot?source=houten&cursor=motion&limit=200"
+curl "https://openbesluitvorming.nl/api/export/snapshot?source=houten&entity_type=Motion&limit=200"
 ```
 
 Each line is a record whose `payload` holds the same fields as above. Follow

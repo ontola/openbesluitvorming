@@ -28,6 +28,7 @@ Deno.test("the published set of error codes is stable", () => {
       "export_failed",
       "invalid_date",
       "invalid_export_cursor",
+      "invalid_export_filter",
       "invalid_limit",
       "invalid_ods_ping",
       "invalid_offset",
