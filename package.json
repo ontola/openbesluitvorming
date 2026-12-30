@@ -32,20 +32,20 @@
     "test:live": "WOOZI_RUN_LIVE_INTEGRATION=1 deno test -A tests/notubiz.test.ts tests/quickwit.test.ts tests/gui_e2e.test.ts"
   },
   "dependencies": {
-    "hls.js": "^1.7.4",
+    "hls.js": "^1.7.5",
     "swetrix": "^4.8.0"
   },
   "devDependencies": {
-    "@axe-core/playwright": "4.14.0",
-    "@sveltejs/vite-plugin-svelte": "^7.3.1",
-    "fast-xml-parser": "^5.12.1",
+    "@axe-core/playwright": "4.14.1",
+    "@sveltejs/vite-plugin-svelte": "^7.4.0",
+    "fast-xml-parser": "^5.12.2",
     "happy-dom": "^21.0.4",
-    "marked": "^18.2.0",
-    "oxfmt": "^0.78.0",
-    "oxlint": "^1.93.0",
-    "playwright": "1.63.0",
-    "svelte": "^5.57.3",
-    "typescript": "^7.0.2",
-    "vite": "^8.3.8"
+    "marked": "^18.4.4",
+    "oxfmt": "^0.84.0",
+    "oxlint": "^1.99.0",
+    "playwright": "1.66.1",
+    "svelte": "^5.63.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
   }
 }
