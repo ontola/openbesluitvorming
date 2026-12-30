@@ -1017,6 +1017,13 @@ async function estimateTotal(
 const ratioCache = new Map<string, { ratio: number; expiresAt: number }>();
 const RATIO_CACHE_TTL_MS = 10 * 60 * 1000;
 const RATIO_CACHE_MAX = 500;
+/** Samples under way. A client that opens several pages of one query at once
+ * asks for the same sample several times before the first has answered. */
+const ratioRequests = new Map<string, Promise<number | undefined>>();
+
+/** All `searchResultEntityId` needs. The rest of a row is mostly text, and
+ * downloading that for 2,000 rows took longer than the search itself. */
+const RATIO_SAMPLE_FIELDS = ["entity_id", "entity_type", "parent_entity_id"];
 
 async function sampledRowsPerResult(
   quickwit: QuickwitClient,
@@ -1028,12 +1035,25 @@ async function sampledRowsPerResult(
   if (cached && cached.expiresAt > now) {
     return cached.ratio;
   }
-  try {
-    const sample = await quickwit.searchRequest(
-      { query: queryString, max_hits: RATIO_SAMPLE_ROWS, count_all: false },
-      { timeoutMs },
+  let request = ratioRequests.get(queryString);
+  if (!request) {
+    request = measureRowsPerResult(quickwit, queryString, timeoutMs).finally(() =>
+      ratioRequests.delete(queryString),
     );
-    const hits = sample.hits as SearchHit[];
+    ratioRequests.set(queryString, request);
+  }
+  return await request;
+}
+
+async function measureRowsPerResult(
+  quickwit: QuickwitClient,
+  queryString: string,
+  timeoutMs: number,
+): Promise<number | undefined> {
+  try {
+    const hits = (await quickwit.searchFields(queryString, RATIO_SAMPLE_ROWS, RATIO_SAMPLE_FIELDS, {
+      timeoutMs,
+    })) as SearchHit[];
     const distinct = new Set(hits.map((hit) => searchResultEntityId(hit)));
     if (distinct.size === 0) {
       return undefined;
@@ -1045,7 +1065,7 @@ async function sampledRowsPerResult(
         ratioCache.delete(oldest);
       }
     }
-    ratioCache.set(queryString, { ratio, expiresAt: now + RATIO_CACHE_TTL_MS });
+    ratioCache.set(queryString, { ratio, expiresAt: Date.now() + RATIO_CACHE_TTL_MS });
     return ratio;
   } catch {
     // Keep the scan's own ratio; a rough estimate beats none.
@@ -1407,6 +1427,7 @@ async function collectSearchWindow(
   const scannedEverything = exhausted && !scanLimitReached;
   let totalCount = groupedCount;
   if (!scannedEverything) {
+    const estimateStart = performance.now();
     totalCount = Math.max(
       groupedCount,
       await estimateTotal(
@@ -1421,6 +1442,7 @@ async function collectSearchWindow(
         { deadline, phrase },
       ),
     );
+    options.recordTiming?.({ name: "estimate", durationMs: performance.now() - estimateStart });
   }
 
   // Every page is read from the top with the same row budget, so when the
