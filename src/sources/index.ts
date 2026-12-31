@@ -207,6 +207,7 @@ export function listAdminSourceOptions(): AdminSourceOption[] {
     label: source.label ?? source.key.replaceAll("_", " "),
     supplier: source.supplier,
     organizationType: source.organizationType,
+    ...(source.municipalityPartOf ? { partOf: source.municipalityPartOf } : {}),
     implemented: isCatalogSourceRunnable(source),
   }));
 

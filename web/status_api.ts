@@ -130,6 +130,7 @@ export function buildStatusResponse(options: {
         label: source.label ?? source.key.replaceAll("_", " "),
         supplier: source.supplier,
         organizationType: source.organizationType,
+        partOf: source.municipalityPartOf,
         cbsId: source.cbsId,
         state,
         lastSuccessAt: run?.lastSuccessAt,

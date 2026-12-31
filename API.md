@@ -381,6 +381,11 @@ Lists all configured data sources.
 A source whose search also returns other sources lists them in
 `includedSourceKeys`, for example `["weesp", "amsterdam_weesp"]` on `amsterdam`.
 
+The Amsterdam districts have `organizationType: "gemeente"`, because that is
+part of their ids, but they are not municipalities. They carry
+`"partOf": "amsterdam"`, here and in `/api/status`. To count municipalities,
+leave out the sources with `partOf`.
+
 ---
 
 ## Status
