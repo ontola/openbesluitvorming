@@ -2,10 +2,12 @@
 Deno.env.set("WOOZI_KV_PATH", await Deno.makeTempFile({ suffix: ".sqlite3" }));
 
 import {
-  getRevalidationCursor,
+  forgetRevalidation,
+  getRevalidationPosition,
   listConfirmedGoneDocuments,
+  listRevalidationSuspects,
   recordRevalidationResult,
-  setRevalidationCursor,
+  setRevalidationPosition,
 } from "../src/ops/store.ts";
 
 function assertEquals(actual: unknown, expected: unknown, message: string): void {
@@ -16,12 +18,26 @@ function assertEquals(actual: unknown, expected: unknown, message: string): void
   }
 }
 
-Deno.test("cursor starts at 0 and persists across saves", async () => {
-  assertEquals(await getRevalidationCursor("ibabs"), 0, "unset cursor should default to 0");
-  await setRevalidationCursor("ibabs", 250);
-  assertEquals(await getRevalidationCursor("ibabs"), 250, "cursor should persist");
-  // a different supplier's cursor is independent
-  assertEquals(await getRevalidationCursor("notubiz"), 0, "cursors are per-supplier");
+Deno.test("the position persists per supplier and clears at the end", async () => {
+  assertEquals(await getRevalidationPosition("ibabs"), null, "no position yet");
+  const position = { sourceKey: "soest", entityId: "document:ibabs:gemeente:soest:9" };
+  await setRevalidationPosition("ibabs", position);
+  assertEquals(await getRevalidationPosition("ibabs"), position, "position should persist");
+  assertEquals(await getRevalidationPosition("notubiz"), null, "positions are per supplier");
+  await setRevalidationPosition("ibabs", null);
+  assertEquals(await getRevalidationPosition("ibabs"), null, "the next run starts over");
+});
+
+Deno.test("suspects are the documents that were gone, until forgotten", async () => {
+  const entityId = "document:parlaeus:gemeente:x:1";
+  await recordRevalidationResult(entityId, "parlaeus", "x", "gone", null);
+  assertEquals(
+    await listRevalidationSuspects("parlaeus"),
+    [{ entityId, sourceKey: "x" }],
+    "a gone document is a suspect",
+  );
+  await forgetRevalidation([entityId]);
+  assertEquals(await listRevalidationSuspects("parlaeus"), [], "forgotten");
 });
 
 Deno.test("a document needs CONFIRM_THRESHOLD consecutive 'gone' runs before it is reported", async () => {
