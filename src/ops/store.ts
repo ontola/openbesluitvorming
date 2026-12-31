@@ -134,10 +134,11 @@ async function getDatabase(): Promise<DatabaseSync> {
           data TEXT NOT NULL,
           PRIMARY KEY (source_key, resource_type, bron_id)
         );
-      CREATE TABLE IF NOT EXISTS revalidation_cursor (
-          supplier TEXT PRIMARY KEY,
-          start_offset INTEGER NOT NULL DEFAULT 0
-        );
+      CREATE TABLE IF NOT EXISTS revalidation_position (
+        supplier TEXT PRIMARY KEY,
+        source_key TEXT NOT NULL,
+        entity_id TEXT NOT NULL
+      );
         CREATE TABLE IF NOT EXISTS ops_job (
           id TEXT PRIMARY KEY,
           action TEXT NOT NULL,
@@ -1185,20 +1186,54 @@ export interface RevalidationEntry {
   last_checked_at: string;
 }
 
-export async function getRevalidationCursor(supplier: string): Promise<number> {
+/** The last document the sweep looked at, or null to start from the first. */
+export async function getRevalidationPosition(
+  supplier: string,
+): Promise<{ sourceKey: string; entityId: string } | null> {
   const db = await getDatabase();
   const row = db
-    .prepare("SELECT start_offset FROM revalidation_cursor WHERE supplier = ?")
-    .get(supplier) as { start_offset?: number } | undefined;
-  return row?.start_offset ?? 0;
+    .prepare("SELECT source_key, entity_id FROM revalidation_position WHERE supplier = ?")
+    .get(supplier) as { source_key: string; entity_id: string } | undefined;
+  return row ? { sourceKey: row.source_key, entityId: row.entity_id } : null;
 }
 
-export async function setRevalidationCursor(supplier: string, offset: number): Promise<void> {
+export async function setRevalidationPosition(
+  supplier: string,
+  position: { sourceKey: string; entityId: string } | null,
+): Promise<void> {
   const db = await getDatabase();
+  if (!position) {
+    db.prepare("DELETE FROM revalidation_position WHERE supplier = ?").run(supplier);
+    return;
+  }
   db.prepare(
-    `INSERT INTO revalidation_cursor (supplier, start_offset) VALUES (@supplier, @offset)
-     ON CONFLICT(supplier) DO UPDATE SET start_offset = excluded.start_offset`,
-  ).run({ supplier, offset });
+    `INSERT INTO revalidation_position (supplier, source_key, entity_id) VALUES (?, ?, ?)
+     ON CONFLICT(supplier) DO UPDATE SET
+       source_key = excluded.source_key, entity_id = excluded.entity_id`,
+  ).run(supplier, position.sourceKey, position.entityId);
+}
+
+/** Every document that was gone the last time it was checked, longest ago
+ * first. */
+export async function listRevalidationSuspects(
+  supplier: string,
+): Promise<Array<{ entityId: string; sourceKey: string }>> {
+  const db = await getDatabase();
+  return db
+    .prepare(
+      `SELECT entity_id AS entityId, source_key AS sourceKey FROM document_revalidation
+       WHERE supplier = ? ORDER BY last_checked_at, entity_id`,
+    )
+    .all(supplier) as unknown as Array<{ entityId: string; sourceKey: string }>;
+}
+
+/** Drop documents we no longer serve from the list of gone documents. */
+export async function forgetRevalidation(entityIds: readonly string[]): Promise<void> {
+  const db = await getDatabase();
+  const statement = db.prepare("DELETE FROM document_revalidation WHERE entity_id = ?");
+  for (const entityId of entityIds) {
+    statement.run(entityId);
+  }
 }
 
 /** Call once per checked document per run. status "gone" extends the streak,

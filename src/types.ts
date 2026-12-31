@@ -535,6 +535,11 @@ export interface SourceCatalogEntry extends SourceDefinitionBase {
    * for a body that is not merged away but lives on inside it: Stadsgebied
    * Weesp inside Amsterdam. */
   partOfSourceKey?: string;
+  /** Catalog key of the municipality this body belongs to, for a district that
+   * is no municipality itself but keeps the type "gemeente", which is in every
+   * id it ever published (#370). Says what it is; unlike `partOfSourceKey` it
+   * does not change what a search returns. */
+  municipalityPartOf?: string;
   notubizOrganizationId?: number;
   ibabsSitename?: string;
   baseUrl?: string;
@@ -691,6 +696,8 @@ export interface AdminSourceOption {
   organizationType: string;
   implemented: boolean;
   isAggregate?: boolean;
+  /** Key of the municipality this source is a district of (#370). */
+  partOf?: string;
   /** Other source keys a search on this one also returns. */
   includedSourceKeys?: string[];
 }
@@ -945,6 +952,8 @@ export interface SourceStatus {
   label: string;
   supplier: Supplier;
   organizationType: OrganizationType;
+  /** Key of the municipality this source is a district of (#370). */
+  partOf?: string;
   cbsId?: string;
   state: SourceStatusState;
   /** When a full import last succeeded (or completed partially). Reindexes and

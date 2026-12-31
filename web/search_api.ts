@@ -27,6 +27,7 @@ import { readTranscript } from "../src/recordings/storage.ts";
 import { pdfPageCacheKey } from "../src/documents/thumbnails.ts";
 import { futureDateHorizon } from "../src/util/plausible_date.ts";
 import { parseStoredPageChunks } from "../src/pipeline/reindex.ts";
+import { unwrapBracketedWords } from "./bracketed_words.ts";
 import { type PageRange, selectPages } from "./entity_pages.ts";
 import { getTakenDownIds, isTakenDown } from "./taken_down.ts";
 
@@ -698,7 +699,7 @@ function summarizeContent(content?: string): string {
   // The same cleaning as a snippet gets. Without a search term there is no
   // snippet, and Notubiz's `<p>` and `&nbsp;` and iBabs's `&#xD;` went into
   // `summary` as they were (#376).
-  const compact = decodeNumericReferences(decodeHtmlEntities(content))
+  const compact = decodeNumericReferences(decodeHtmlEntities(unwrapBracketedWords(content)))
     .replaceAll(/<[^>]*>/g, " ")
     .replaceAll(/\s+/g, " ")
     .trim();
@@ -789,7 +790,7 @@ function sanitizeSnippet(snippet?: string): { text: string; html: string } | und
 
   const HIGHLIGHT_OPEN = "\u0000b\u0000";
   const HIGHLIGHT_CLOSE = "\u0000/b\u0000";
-  const withPlaceholders = snippet
+  const withPlaceholders = unwrapBracketedWords(snippet, { isFragment: true })
     .replaceAll("<b>", HIGHLIGHT_OPEN)
     .replaceAll("</b>", HIGHLIGHT_CLOSE);
 
@@ -1842,7 +1843,7 @@ export async function getEntityContent(
     }
   } else if (markdownKey) {
     const storage = await ObjectStorageClient.fromEnvironment();
-    markdownText = await storage.getObjectText(markdownKey);
+    markdownText = unwrapBracketedWords(await storage.getObjectText(markdownKey));
   }
 
   let agenda = hit.payload?.agenda;

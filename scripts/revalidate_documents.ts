@@ -20,7 +20,11 @@
 //     and warn instead. A mix of live and gone within one source_key is
 //     trusted and processed normally, however high the gone ratio.
 //   - Require several consecutive gone-runs (CONFIRM_THRESHOLD) before a
-//     document is reported as confirmed-gone.
+//     document is reported as confirmed-gone. Documents that were gone before
+//     are asked again first, next to a live document of the same source.
+//   - Walk the export log by source and entity id. The sweep used to page
+//     through Quickwit with an offset, which stops at 10,000 (every night
+//     failed there from December 2026 on) and shifts under new rows.
 //   - This script NEVER deletes anything. It only reports entity ids that
 //     reached the confirmation threshold, for manual review and (if
 //     legitimate) manual deletion via scripts/delete_document.ts.
@@ -43,77 +47,27 @@
 //     do not guess a gone-signal without testing it against real documents
 //     first, exactly as this file's own history warns against.
 //
-// Must run where Quickwit and the ops SQLite database are reachable (e.g.
+// Must run where the export log and the ops SQLite database are reachable (e.g.
 // inside the running openbesluitvorming container).
 
 import {
-  getRevalidationCursor,
+  forgetRevalidation,
+  getRevalidationPosition,
   listConfirmedGoneDocuments,
+  listRevalidationSuspects,
   recordRevalidationResult,
-  setRevalidationCursor,
+  setRevalidationPosition,
 } from "../src/ops/store.ts";
-import {
-  probeDocumentAtSource,
-  type SourcePresence,
-} from "../src/documents/source_presence.ts";
-import { currentProjectionVersion } from "../src/pipeline/versioning.ts";
-import { QuickwitClient } from "../src/quickwit/client.ts";
-import type { QuickwitSearchDocument } from "../src/quickwit/project.ts";
+import { runRevalidationSweep } from "../src/documents/revalidation.ts";
+import { probeDocumentAtSource } from "../src/documents/source_presence.ts";
+import { getExportLog } from "../src/exports/log.ts";
+import { listCatalogSources } from "../src/sources/index.ts";
 
-const QUICKWIT_PAGE_SIZE = 100;
 const SLEEP_BETWEEN_REQUESTS_MS = 250;
-
-const ORG_DOWN_MIN_SAMPLE = 10;
-const ORG_DOWN_RATIO = 0.95;
 const CONFIRM_THRESHOLD = 3;
-
-type Status = SourcePresence;
-
-interface ParsedEntityId {
-  entityId: string;
-  supplier: string;
-  sourceKey: string;
-}
-
-function parseEntityId(entityId: string): ParsedEntityId {
-  const parts = entityId.split(":");
-  if (parts.length < 5 || parts[0] !== "document") {
-    throw new Error(`Not a document entity id: ${entityId}`);
-  }
-  return { entityId, supplier: parts[1], sourceKey: parts[3] };
-}
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-async function classify(supplier: string, url: string | undefined): Promise<Status> {
-  return (await probeDocumentAtSource(supplier, url)).presence;
-}
-
-interface DocumentHit {
-  entityId: string;
-  sourceKey: string;
-  url: string | undefined;
-}
-
-async function fetchBatch(
-  quickwit: QuickwitClient,
-  supplier: string,
-  startOffset: number,
-  limit: number,
-): Promise<DocumentHit[]> {
-  const response = await quickwit.searchRequest({
-    query: `projection_version:"${currentProjectionVersion()}" AND entity_type:Document AND supplier:${supplier}`,
-    max_hits: Math.min(limit, QUICKWIT_PAGE_SIZE),
-    start_offset: startOffset,
-  });
-
-  return (response.hits as unknown as QuickwitSearchDocument[]).map((hit) => ({
-    entityId: hit.entity_id,
-    sourceKey: hit.source_key ?? parseEntityId(hit.entity_id).sourceKey,
-    url: (hit.payload as { original_url?: string } | undefined)?.original_url,
-  }));
 }
 
 async function report(supplier: string): Promise<void> {
@@ -135,85 +89,61 @@ async function report(supplier: string): Promise<void> {
 }
 
 async function runSweep(supplier: string, limit: number): Promise<void> {
-  const quickwit = new QuickwitClient();
-  const startOffset = await getRevalidationCursor(supplier);
-  const batch: DocumentHit[] = [];
-  let offset = startOffset;
-  while (batch.length < limit) {
-    const page = await fetchBatch(
-      quickwit,
-      supplier,
-      offset,
-      Math.min(QUICKWIT_PAGE_SIZE, limit - batch.length),
-    );
-    if (page.length === 0) {
-      break;
-    }
-    batch.push(...page);
-    offset += page.length;
-    if (page.length < QUICKWIT_PAGE_SIZE) {
-      break;
-    }
-  }
-
-  if (batch.length === 0) {
-    console.log(
-      `no more ${supplier} documents after offset ${startOffset} -- wrapping cursor to 0`,
-    );
-    await setRevalidationCursor(supplier, 0);
-    return;
-  }
-
-  const bySourceKey = new Map<string, { live: DocumentHit[]; gone: DocumentHit[] }>();
-  let unknownCount = 0;
-
-  for (const hit of batch) {
-    const status = await classify(supplier, hit.url);
-    const bucket = bySourceKey.get(hit.sourceKey) ?? { live: [], gone: [] };
-    if (status === "live") {
-      bucket.live.push(hit);
-    } else if (status === "gone") {
-      bucket.gone.push(hit);
-    } else {
-      unknownCount += 1;
-    }
-    bySourceKey.set(hit.sourceKey, bucket);
-    await sleep(SLEEP_BETWEEN_REQUESTS_MS);
-  }
-
-  let liveCount = 0;
-  let goneCount = 0;
-  const downSourceKeys: string[] = [];
-  const toRecord: Array<{ hit: DocumentHit; status: "live" | "gone" }> = [];
-
-  for (const [sourceKey, bucket] of bySourceKey) {
-    const checked = bucket.live.length + bucket.gone.length;
-    const goneRatio = checked > 0 ? bucket.gone.length / checked : 0;
-    liveCount += bucket.live.length;
-    if (checked >= ORG_DOWN_MIN_SAMPLE && goneRatio >= ORG_DOWN_RATIO) {
-      downSourceKeys.push(sourceKey);
-      continue; // outage, not deletions: don't record either direction
-    }
-    goneCount += bucket.gone.length;
-    for (const hit of bucket.live) toRecord.push({ hit, status: "live" });
-    for (const hit of bucket.gone) toRecord.push({ hit, status: "gone" });
-  }
+  const log = await getExportLog();
+  const outcome = await runRevalidationSweep(
+    {
+      sourceKeys: listCatalogSources()
+        .filter((source) => source.supplier === supplier)
+        .map((source) => source.key)
+        .sort(),
+      readDocuments: (sourceKey, afterEntityId, count) =>
+        log.readSnapshot(sourceKey, {
+          cursor: afterEntityId,
+          limit: count,
+          entityTypes: ["Document"],
+        }).records,
+      readDocument: (sourceKey, entityId) => {
+        const record = log.getEntityRecord(sourceKey, entityId);
+        return record?.op === "upsert" ? record : null;
+      },
+      probe: async (url) => {
+        const { presence } = await probeDocumentAtSource(supplier, url);
+        await sleep(SLEEP_BETWEEN_REQUESTS_MS);
+        return presence;
+      },
+    },
+    {
+      position: await getRevalidationPosition(supplier),
+      suspects: await listRevalidationSuspects(supplier),
+      limit,
+    },
+  );
 
   console.log(
-    `supplier=${supplier} checked=${batch.length} live=${liveCount} gone=${goneCount} unknown=${unknownCount}`,
+    `supplier=${supplier} checked=${outcome.checked} live=${outcome.live} gone=${outcome.gone} unknown=${outcome.unknown}`,
   );
-  for (const sourceKey of downSourceKeys) {
-    const bucket = bySourceKey.get(sourceKey)!;
+  for (const sourceKey of outcome.downSourceKeys) {
     console.log(
-      `  source_key '${sourceKey}' looks fully unreachable (${bucket.gone.length}/${bucket.live.length + bucket.gone.length} gone) -- treating as an outage/API problem, NOT recording these as deletions`,
+      `  source_key '${sourceKey}' looks fully unreachable -- treating as an outage/API problem, NOT recording these as deletions`,
     );
   }
 
-  for (const { hit, status } of toRecord) {
-    await recordRevalidationResult(hit.entityId, supplier, hit.sourceKey, status, hit.url ?? null);
+  for (const { document, status } of outcome.results) {
+    await recordRevalidationResult(
+      document.entityId,
+      supplier,
+      document.sourceKey,
+      status,
+      document.url ?? null,
+    );
   }
-
-  await setRevalidationCursor(supplier, offset);
+  await forgetRevalidation(outcome.forgotten);
+  await setRevalidationPosition(supplier, outcome.position);
+  console.log(
+    outcome.position
+      ? `  next run starts after ${outcome.position.entityId}`
+      : `  reached the last ${supplier} document; the next run starts over`,
+  );
   await report(supplier);
 }
 
