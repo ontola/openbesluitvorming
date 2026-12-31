@@ -1,4 +1,5 @@
 import type { DocumentPageChunk } from "../src/types.ts";
+import { unwrapBracketedWords } from "./bracketed_words.ts";
 
 export interface PageRange {
   first: number;
@@ -27,7 +28,7 @@ export function selectPages(
   const end = Math.min(range.last, Math.max(0, ...byNumber.keys()));
   const pages = [];
   for (let pageNumber = range.first; pageNumber <= end; pageNumber += 1) {
-    pages.push({ pageNumber, markdown: byNumber.get(pageNumber) ?? "" });
+    pages.push({ pageNumber, markdown: unwrapBracketedWords(byNumber.get(pageNumber) ?? "") });
   }
   return pages;
 }
