@@ -11,6 +11,7 @@ import type {
 } from "../src/types.ts";
 import { getConfigValue } from "../src/config.ts";
 import { countLiveEntitiesOffThread } from "../src/exports/live_counts.ts";
+import { getExportLog } from "../src/exports/log.ts";
 import { resultContradictsTally } from "../src/motions/normalize.ts";
 import { NotubizClient } from "../src/notubiz/client.ts";
 import { normalizeNotubizAgendaItems } from "../src/notubiz/normalize.ts";
@@ -27,9 +28,11 @@ import { readTranscript } from "../src/recordings/storage.ts";
 import { pdfPageCacheKey } from "../src/documents/thumbnails.ts";
 import { futureDateHorizon } from "../src/util/plausible_date.ts";
 import { parseStoredPageChunks } from "../src/pipeline/reindex.ts";
+import { agendaItemsOfDocument } from "./agenda_items.ts";
 import { unwrapBracketedWords } from "./bracketed_words.ts";
 import { type PageRange, selectPages } from "./entity_pages.ts";
 import { getTakenDownIds, isTakenDown } from "./taken_down.ts";
+import { findTranscriptSegment } from "./transcript_moment.ts";
 
 type SearchHit = {
   time?: string;
@@ -1108,11 +1111,62 @@ function searchResultEntityType(hit: SearchHit): string {
  * summary is spoken word, usually written out by a machine (#358). */
 function transcriptOrigin(
   hit: SearchHit,
-): Pick<SearchResult, "summarySource" | "transcriptKind"> | undefined {
+): Pick<SearchResult, "summarySource" | "transcriptKind" | "recordingId"> | undefined {
   if (hit.entity_type !== "Recording") {
     return undefined;
   }
-  return { summarySource: "transcript", transcriptKind: hit.payload?.transcript_kind };
+  return {
+    summarySource: "transcript",
+    transcriptKind: hit.payload?.transcript_kind,
+    recordingId: hit.entity_id,
+  };
+}
+
+const MOMENT_MAX_RESULTS = 24;
+const MOMENT_TIMEOUT_MS = 1500;
+
+/** Says at what time the words of a transcript hit were spoken (#421). Reads
+ * the transcripts of the first results of the page only, and gives up after a
+ * moment: the time is an extra, and an answer without it is still right. */
+async function addTranscriptMoments(
+  results: SearchResult[],
+  transcriptKeys: ReadonlyMap<string, string>,
+  budgetMs: number,
+): Promise<void> {
+  const spoken = results
+    .filter((result) => result.summaryHtml && transcriptKeys.has(result.entityId))
+    .slice(0, MOMENT_MAX_RESULTS);
+  const timeoutMs = Math.min(MOMENT_TIMEOUT_MS, budgetMs);
+  if (spoken.length === 0 || timeoutMs <= 0) {
+    return;
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<"timeout">((resolve) => {
+    timer = setTimeout(() => resolve("timeout"), timeoutMs);
+  });
+  try {
+    const storage = await ObjectStorageClient.fromEnvironment();
+    await Promise.all(
+      spoken.map(async (result) => {
+        const stored = await Promise.race([
+          readTranscript(storage, transcriptKeys.get(result.entityId)!).catch(() => undefined),
+          timeout,
+        ]);
+        if (!stored || stored === "timeout") {
+          return;
+        }
+        const segment = findTranscriptSegment(result.summaryHtml!, stored.segments ?? []);
+        if (segment) {
+          result.startSeconds = segment.start_seconds;
+          result.endSeconds = segment.end_seconds;
+        }
+      }),
+    );
+  } catch {
+    // No object storage configured: the results stand without a time.
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function preferIndexedHit(existing: IndexedHit | undefined, candidate: IndexedHit): boolean {
@@ -1256,6 +1310,7 @@ async function collectSearchWindow(
   const takenDown = await getTakenDownIds();
   const collected = new Map<string, SearchResult>();
   const previewKeys = new Map<string, string>();
+  const transcriptKeys = new Map<string, string>();
   let rawOffset = 0;
   let rawSeen = 0;
   let rawNumHits: number | undefined;
@@ -1362,6 +1417,10 @@ async function collectSearchWindow(
       const existing = collected.get(result.entityId);
       if (!existing) {
         collected.set(result.entityId, result);
+        const transcriptKey = document.payload?.derived_content?.transcript_key;
+        if (document.entity_type === "Recording" && snippet && transcriptKey) {
+          transcriptKeys.set(result.entityId, transcriptKey);
+        }
       }
     }
 
@@ -1398,11 +1457,15 @@ async function collectSearchWindow(
     );
   }
   const previewMs = performance.now() - previewStart;
+  const momentStart = performance.now();
+  await addTranscriptMoments(pageResults, transcriptKeys, deadline - momentStart);
+  const momentMs = performance.now() - momentStart;
 
   options.recordTiming?.({ name: "quickwit", durationMs: quickwitMs });
   options.recordTiming?.({ name: "shape", durationMs: shapeMs });
   options.recordTiming?.({ name: "filter_sort", durationMs: filterSortMs });
   options.recordTiming?.({ name: "preview", durationMs: previewMs });
+  options.recordTiming?.({ name: "moments", durationMs: momentMs });
 
   // Count results, not rows.
   //
@@ -1890,6 +1953,7 @@ export async function getEntityContent(
 
   const motions = hit.entity_type === "Meeting" ? await getMeetingMotions(entityId) : undefined;
   const committee = hit.entity_type === "Meeting" ? await getMeetingCommittee(hit) : undefined;
+  const agendaItems = await getDocumentAgendaItems(hit, hit.entity_id ?? entityId);
   const recordings =
     hit.entity_type === "Meeting" ? await getMeetingRecordings(entityId) : undefined;
   const motion = hit.entity_type === "Motion" ? motionFromHit(hit) : undefined;
@@ -1932,6 +1996,7 @@ export async function getEntityContent(
     pdfUrl: pdfUrl ?? motionAttachment?.pdfUrl,
     pdfEntityId: pdfUrl ? undefined : motionAttachment?.entityId,
     meetingId: parentMeetingId(hit),
+    agendaItems: agendaItems.length > 0 ? agendaItems : undefined,
     committee,
     sourceUrl: entitySourceUrl(hit, hit.entity_id ?? entityId),
     agenda: withDownloadUrls(agenda),
@@ -1939,6 +2004,27 @@ export async function getEntityContent(
     recordings: recordings && recordings.length > 0 ? recordings : undefined,
     motion,
   };
+}
+
+/** Where on the agenda of its meeting a document is listed (#424). The link is
+ * stored on the meeting, so it is looked up there, in the export log: one row
+ * by primary key. Failing costs this field and not the document. */
+async function getDocumentAgendaItems(hit: SearchHit, entityId: string) {
+  const meetingId = hit.entity_type === "Document" ? parentMeetingId(hit) : undefined;
+  if (!meetingId || !hit.source_key) {
+    return [];
+  }
+  try {
+    const meeting = (await getExportLog()).getEntityRecord(hit.source_key, meetingId);
+    const agenda = (meeting?.payload as { agenda?: MeetingAgendaItem[] } | undefined)?.agenda;
+    return agendaItemsOfDocument(agenda, entityId);
+  } catch (error) {
+    console.warn(
+      `[detail] agenda item lookup failed for ${entityId}:`,
+      error instanceof Error ? error.message : error,
+    );
+    return [];
+  }
 }
 
 /** The body that meets, with its name (#361). A meeting only stores the id. The

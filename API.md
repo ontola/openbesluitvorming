@@ -289,8 +289,10 @@ A search without `entityType` also reads the transcripts of recordings. Such a
 match is returned as its `Meeting`, with the spoken fragment as `summary`. It
 then carries `"summarySource": "transcript"` and `transcriptKind`: `asr` for
 automatic speech recognition, `corrected` for a transcript edited by a person.
-Text marked `asr` is not an approved record of the meeting. Other results do not
-have these fields.
+Text marked `asr` is not an approved record of the meeting. `recordingId` names
+the recording, and `startSeconds` and `endSeconds` the part of it in which the
+words were spoken, usually about two minutes. Other results do not have these
+fields.
 
 `totalCount` is how many results match; `reachableCount` is how many of them
 paging can reach. They differ only when `totalIsApproximate` is `true`: the
@@ -580,6 +582,9 @@ curl "https://openbesluitvorming.nl/api/entities/document%3Anotubiz%3Agemeente%3
   "contentType": "application/pdf",
   "pdfUrl": "https://...",
   "meetingId": "meeting:notubiz:gemeente:soest:830424",
+  "agendaItems": [
+    { "id": "agenda_item:notubiz:gemeente:soest:...", "number": "5", "title": "Begroting 2024" }
+  ],
   "sourceUrl": "https://api.notubiz.nl/document/12345/1"
 }
 ```
@@ -593,6 +598,11 @@ when the document hangs off no meeting: a register entry (ingekomen stukken,
 raadsvoorstellen, toezeggingen) for which the source names no meeting. The
 export payload keeps the import's own parent in `is_referenced_by`, which for
 such a document is the organization.
+
+`agendaItems` are the items of that meeting's agenda that list the document,
+with the same `id` as in the meeting's `agenda`. It is absent when the meeting
+does not list it, which happens for register entries that only refer to a
+meeting.
 
 **Response (meeting):**
 
@@ -1099,16 +1109,23 @@ as `summary`:
   "entityType": "Meeting",
   "organization": "Putten",
   "date": "25 juni 2026",
-  "summary": "… voor ons als SGP is daarbij het stikstof plan van de voet"
+  "summary": "… voor ons als SGP is daarbij het stikstof plan van de voet",
+  "summarySource": "transcript",
+  "transcriptKind": "asr",
+  "recordingId": "recording:notubiz:gemeente:putten:...",
+  "startSeconds": 3602.1,
+  "endSeconds": 3721.8
 }
 ```
 
 `summaryHtml` carries the same fragment with the matched term wrapped in
 `<b>`, for highlighting.
 
-The result carries no timestamp. To place a fragment in time, fetch the meeting
-and find the matching entry in `recordings[].segments`, each of which has
-`start_seconds` and `end_seconds`.
+`startSeconds` and `endSeconds` are the transcript segment that holds the
+matched words: seek `stream_url` of that recording to `startSeconds`. They are
+given for the first 24 such results of a page, and left out when the match is in
+a chapter title or a speaker's name, or when the transcript could not be read in
+time. `recordings[].segments` on the meeting then has the same times.
 
 ### Fetch a meeting's recordings
 

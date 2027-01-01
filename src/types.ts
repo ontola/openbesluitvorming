@@ -784,6 +784,11 @@ export interface SearchResult {
   /** Only set when `summary` was spoken rather than written. */
   summarySource?: "transcript";
   transcriptKind?: RecordingEntity["transcript_kind"];
+  /** The recording `summary` was spoken in, and the part of it that holds the
+   * matched words. The times are absent when they could not be found. */
+  recordingId?: string;
+  startSeconds?: number;
+  endSeconds?: number;
   sortDate?: string;
   downloadUrl?: string;
   matchedPage?: number;
@@ -875,6 +880,8 @@ export interface EntityContentResponse {
   contentType?: string;
   pdfUrl?: string;
   meetingId?: string;
+  /** The agenda items of that meeting that list this document. */
+  agendaItems?: { id: string; number?: string; title?: string }[];
   /** The body that meets, when the entity is a Meeting. */
   committee?: { id: string; name?: string };
   /** Where this entity is published at the source: the supplier's portal page
