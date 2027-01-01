@@ -1002,9 +1002,8 @@ async function estimateTotal(
   // moves a little with the sort again (#265), which is the smaller cost.
   remaining = budget.deadline - performance.now();
   if (
-    !budget.phrase &&
     remaining >= MIN_ESTIMATE_BUDGET_MS &&
-    (sortBy || scan.scannedRows < RATIO_SAMPLE_ROWS)
+    needsRatioSample(sortBy, scan.scannedRows, budget.phrase)
   ) {
     const sampled = await sampledRowsPerResult(quickwit, queryString, remaining);
     if (sampled !== undefined) {
@@ -1013,6 +1012,15 @@ async function estimateTotal(
   }
 
   return roundEstimate(rows / Math.max(ratio, 1));
+}
+
+/** Whether the estimate needs its own sample, see `estimateTotal`. */
+function needsRatioSample(
+  sortBy: string | undefined,
+  scannedRows: number,
+  phrase: boolean,
+): boolean {
+  return !phrase && (sortBy !== undefined || scannedRows < RATIO_SAMPLE_ROWS);
 }
 
 /** Rows per result, measured once per query and remembered for a while: the
@@ -1029,15 +1037,19 @@ const ratioRequests = new Map<string, Promise<number | undefined>>();
  * downloading that for 2,000 rows took longer than the search itself. */
 const RATIO_SAMPLE_FIELDS = ["entity_id", "entity_type", "parent_entity_id"];
 
+function cachedRatio(queryString: string): number | undefined {
+  const cached = ratioCache.get(queryString);
+  return cached && cached.expiresAt > Date.now() ? cached.ratio : undefined;
+}
+
 async function sampledRowsPerResult(
   quickwit: QuickwitClient,
   queryString: string,
   timeoutMs: number,
 ): Promise<number | undefined> {
-  const now = Date.now();
-  const cached = ratioCache.get(queryString);
-  if (cached && cached.expiresAt > now) {
-    return cached.ratio;
+  const cached = cachedRatio(queryString);
+  if (cached !== undefined) {
+    return cached;
   }
   let request = ratioRequests.get(queryString);
   if (!request) {
@@ -1262,13 +1274,15 @@ async function collectSearchWindow(
     limit: number;
     dateFrom: string;
     dateTo: string;
+    deferTotal?: boolean;
     previewUrlForKey?: (key: string) => Promise<string | undefined>;
     recordTiming?: SearchTimingRecorder;
   },
 ): Promise<{
   results: SearchResult[];
-  totalCount: number;
+  totalCount?: number;
   totalIsApproximate: boolean;
+  totalPending?: boolean;
   reachableCount: number;
   hasMore: boolean;
 }> {
@@ -1490,7 +1504,16 @@ async function collectSearchWindow(
   const groupedCount = sortedResults.length;
   const scannedEverything = exhausted && !scanLimitReached;
   let totalCount = groupedCount;
-  if (!scannedEverything) {
+  // Measured 2027-01-01 over 16 new queries: the sample behind the estimate took
+  // 0.8 s of a median 1.3 s, while the results were ready after 0.4 s. A caller
+  // that asked for the total later gets the results now. Only the sample is worth
+  // a second request: without it the estimate is one count, 0.05 to 0.12 s.
+  const totalPending =
+    options.deferTotal === true &&
+    !scannedEverything &&
+    needsRatioSample(sortBy, rawSeen, phrase) &&
+    cachedRatio(queryString) === undefined;
+  if (!scannedEverything && !totalPending) {
     const estimateStart = performance.now();
     totalCount = Math.max(
       groupedCount,
@@ -1517,7 +1540,7 @@ async function collectSearchWindow(
   const reachableCount = scannedEverything ? totalCount : groupedCount;
   return {
     results: pageResults,
-    totalCount,
+    ...(totalPending ? { totalPending } : { totalCount }),
     totalIsApproximate: !scannedEverything,
     reachableCount,
     hasMore:
@@ -1809,6 +1832,8 @@ export async function searchMeetings(
     dateTo?: string;
     offset?: number;
     limit?: number;
+    /** Leave the total out when estimating it would hold up the results. */
+    deferTotal?: boolean;
     recordTiming?: SearchTimingRecorder;
   } = {},
 ): Promise<SearchResponse> {
@@ -1849,6 +1874,7 @@ export async function searchMeetings(
     dateTo,
     offset,
     limit,
+    deferTotal: options.deferTotal,
     previewUrlForKey,
     recordTiming: options.recordTiming,
   });

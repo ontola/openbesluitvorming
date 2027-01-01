@@ -1557,6 +1557,64 @@ Deno.test("the sample behind the total asks for ids only, once per query", async
   }
 });
 
+Deno.test("total=later returns the results without waiting for the sample", async () => {
+  const originalFetch = globalThis.fetch;
+  let numHits = 500_000;
+  let estimateRequests = 0;
+  const serve = async (_input: unknown, init?: unknown) => {
+    const body = JSON.parse(String((init as { body?: string } | undefined)?.body ?? "{}"));
+    if (body.count_all) {
+      estimateRequests += 1;
+      return new Response(JSON.stringify({ num_hits: numHits, hits: [] }));
+    }
+    const startOffset = Number(body.start_offset ?? 0);
+    const size = Math.min(Number(body.max_hits ?? body.size), numHits - startOffset);
+    const hits = Array.from({ length: size }, (_, index) => ({
+      time: "2026-03-31T11:00:00Z",
+      entity_id: `document:notubiz:gemeente:ermelo:${startOffset + index}`,
+      entity_type: "Document",
+      name: "Uitgesteld totaal",
+      start_date: "2025-01-14T17:00:00Z",
+      source_key: "ermelo",
+    }));
+    if (body.size) {
+      estimateRequests += 1;
+      return sampleResponse(hits);
+    }
+    return new Response(JSON.stringify({ num_hits: numHits, hits }));
+  };
+
+  try {
+    globalThis.fetch = serve as typeof globalThis.fetch;
+    await withV3Projection(async () => {
+      const ask = (query: string, deferTotal: boolean) =>
+        searchMeetings({ query, sort: "date_desc", limit: 24, deferTotal });
+
+      const first = await ask("uitgesteld totaal", true);
+      assert(first.results.length === 24 && first.hasMore === true, "the page is complete");
+      assert(first.totalPending === true, "the caller is told the total is missing");
+      assert(!("totalCount" in first), "no number rather than a wrong one");
+      assert(first.totalIsApproximate === true, "the total will be an estimate");
+      assert(estimateRequests === 0, "nothing is counted or sampled");
+
+      const full = await ask("uitgesteld totaal", false);
+      assert(full.totalCount === 500_000 && !full.totalPending, "without it the total is there");
+
+      const again = await ask("uitgesteld totaal", true);
+      assert(again.totalCount === 500_000, "a remembered ratio makes the total quick enough");
+
+      const phrase = await ask('"uitgesteld totaal"', true);
+      assert(phrase.totalCount !== undefined, "a phrase takes no sample, so nothing to put off");
+
+      numHits = 5;
+      const small = await ask("klein totaal", true);
+      assert(small.totalCount === 5 && !small.totalPending, "an exact total is never put off");
+    });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 Deno.test("summary is plain text with or without a search term (#376)", async () => {
   const originalFetch = globalThis.fetch;
   const serve = async (_input: unknown, init?: unknown) => {

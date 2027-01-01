@@ -22,6 +22,7 @@ export const API_ERROR_CODES = [
   "unknown_sort",
   "invalid_date",
   "invalid_limit",
+  "invalid_total",
   "invalid_offset",
   "unsupported_phrase_slop",
   "missing_query",

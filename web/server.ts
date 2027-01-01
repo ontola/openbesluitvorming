@@ -691,6 +691,7 @@ async function handleRequest(request: Request): Promise<Response> {
           dateTo: url.searchParams.get("dateTo") ?? "",
           offset: Number(url.searchParams.get("offset") ?? "0"),
           limit: Number(url.searchParams.get("limit") ?? "24"),
+          deferTotal: url.searchParams.get("total")?.trim() === "later",
           recordTiming: (metric) => metrics.push(metric),
         }),
       );

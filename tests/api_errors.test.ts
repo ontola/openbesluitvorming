@@ -34,6 +34,7 @@ Deno.test("the published set of error codes is stable", () => {
       "invalid_offset",
       "invalid_page_number",
       "invalid_scale",
+      "invalid_total",
       "missing_export_source",
       "missing_query",
       "pages_not_available",
@@ -76,6 +77,7 @@ Deno.test("each refusal carries the code that names it", async () => {
   assertEquals((await refusal("dateTo=2026-02-31")).code, "invalid_date");
   assertEquals((await refusal("limit=0")).code, "invalid_limit");
   assertEquals((await refusal("limit=abc")).code, "invalid_limit");
+  assertEquals((await refusal("query=raad&total=none")).code, "invalid_total");
   assertEquals((await refusal("offset=-1")).code, "invalid_offset");
   assertEquals((await refusal("offset=abc")).code, "invalid_offset");
   assertEquals((await refusal('query="a b"~10')).code, "unsupported_phrase_slop");

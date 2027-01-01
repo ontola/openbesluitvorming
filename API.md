@@ -151,6 +151,7 @@ added as needed; an existing one is not renamed or removed without a note here.
 | `unknown_sort` | 400 | `sort` is not one of the four documented orders |
 | `invalid_date` | 400 | `dateFrom` or `dateTo` is not a bare `YYYY-MM-DD` calendar date |
 | `invalid_limit` | 400 | `limit` is not an integer, or is below 1 |
+| `invalid_total` | 400 | `total` has another value than `later` |
 | `invalid_offset` | 400 | `offset` is not an integer, or is negative |
 | `unsupported_phrase_slop` | 400 | `query` uses the proximity notation `"a b"~10` |
 | `missing_query` | 400 | neither `query` nor `organization` was given; the hint names any parameter the API does not know, such as `q` |
@@ -245,6 +246,7 @@ The recommended search endpoint. Returns grouped, deduplicated results with docu
 | `dateTo` | string | Latest date, same format, **inclusive of the whole day**: `dateFrom=2026-01-01&dateTo=2026-01-01` returns everything dated 1 January 2026, not nothing. It is a "tot en met", not a "tot". |
 | `offset` | integer | Pagination offset (default: 0). Must be zero or greater. Pages are cut from the deduplicated results, which are read from the top, so paging reaches a limited depth (a few hundred to about a thousand results); `reachableCount` in the answer says where it ends. To go further, narrow with `dateFrom` and `dateTo`, or harvest through the [export API](#bulk-export). |
 | `limit` | integer | Results per page (default: 24, minimum 1, values above 100 are capped at 100). |
+| `total` | string | `later` leaves `totalCount` out when estimating it would hold up the results; see below. Any other value returns `400`. |
 
 Parameters that cannot be honoured are refused with `400` rather than ignored:
 an unknown `entityType` used to drop the filter and quietly return everything,
@@ -302,6 +304,13 @@ with the same budget, so no `offset` gets past `reachableCount`. `hasMore` is
 8,800 results and reach about 1,000 of them; to read the rest, narrow with
 `dateFrom` and `dateTo` until `totalIsApproximate` is `false`, or harvest
 through the [export API](#bulk-export).
+
+For a query that was not asked in the last ten minutes, estimating `totalCount`
+usually takes longer than finding the results. With `total=later` such an answer
+comes without `totalCount` and with `"totalPending": true`; every other field is
+as usual. Repeat the request without `total` to get the number. When the total
+is exact or quick to estimate, it is simply included. Each request counts
+towards the rate limit.
 
 ---
 

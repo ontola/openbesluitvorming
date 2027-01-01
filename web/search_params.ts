@@ -63,6 +63,7 @@ const KNOWN_SEARCH_PARAMS = [
   "dateTo",
   "limit",
   "offset",
+  "total",
 ];
 
 function badRequest(code: ApiErrorCode, error: string, hint?: string): Response {
@@ -128,6 +129,15 @@ export function validateSearchParams(url: URL): Response | null {
       "unknown_sort",
       `Onbekende sort "${sort}".`,
       `Geldige waarden zijn ${SEARCH_SORTS.join(", ")}.`,
+    );
+  }
+
+  const total = url.searchParams.get("total")?.trim() ?? "";
+  if (total && total !== "later") {
+    return badRequest(
+      "invalid_total",
+      `Onbekende total "${total}".`,
+      "De enige geldige waarde is later; laat de parameter weg om het totaal meteen te krijgen.",
     );
   }
 
