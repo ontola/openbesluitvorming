@@ -803,6 +803,9 @@ export interface SearchResponse {
   results: SearchResult[];
   totalCount?: number;
   totalIsApproximate?: boolean;
+  /** Set when `total=later` left `totalCount` out because estimating it would
+   * have held up the results. The same request without it has the total. */
+  totalPending?: boolean;
   /** How many results paging can reach. Equal to `totalCount` unless the scan
    * ran out of budget, when it is the depth at which pages run dry. */
   reachableCount?: number;
