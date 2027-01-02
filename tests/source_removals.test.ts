@@ -296,6 +296,15 @@ Deno.test("an unanswered probe keeps the document", async () => {
   );
 });
 
+Deno.test("a withdrawn version that also left its meeting is removed", async () => {
+  const { result } = await confirm({ 1: "live", 2: "superseded", 3: "live" });
+  assertEquals(
+    result.remove.map((entry) => entry.entityId),
+    [docId(2)],
+    "nothing public points at a newer version",
+  );
+});
+
 Deno.test("when the control document is not live, nothing is removed", async () => {
   const { result, asked } = await confirm({ 1: "gone", 2: "gone", 3: "gone" });
   assertEquals(result.remove, [], "an outage looks like every document gone");

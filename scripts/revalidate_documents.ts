@@ -41,6 +41,8 @@
 //   - Notubiz (canonicalDocumentDownloadUrl, api.notubiz.nl/document/{id}/{version}):
 //     HTTP 400 with an XML body containing "<error_code>" = gone (observed
 //     message: "Document kan niet gedownload worden"). HTTP 200 = live.
+//     Error code 2495234254 ("U moet een token doorgeven") = superseded: a
+//     newer version exists, so never a miss.
 //     Anything else (including a bare 404, which this endpoint does not use)
 //     = unknown.
 //   - Parlaeus / Gemeenteoplossingen: not yet calibrated. Always "unknown" --
@@ -120,7 +122,7 @@ async function runSweep(supplier: string, limit: number): Promise<void> {
   );
 
   console.log(
-    `supplier=${supplier} checked=${outcome.checked} live=${outcome.live} gone=${outcome.gone} unknown=${outcome.unknown}`,
+    `supplier=${supplier} checked=${outcome.checked} live=${outcome.live} gone=${outcome.gone} superseded=${outcome.superseded} unknown=${outcome.unknown}`,
   );
   for (const sourceKey of outcome.downSourceKeys) {
     console.log(

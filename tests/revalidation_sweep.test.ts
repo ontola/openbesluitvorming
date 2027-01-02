@@ -1,6 +1,6 @@
 import { assertEquals } from "jsr:@std/assert";
 import { runRevalidationSweep, type SweepDependencies } from "../src/documents/revalidation.ts";
-import type { SourcePresence } from "../src/documents/source_presence.ts";
+import { probeDocumentAtSource, type SourcePresence } from "../src/documents/source_presence.ts";
 import type { ExportChangeRecord } from "../src/types.ts";
 
 const id = (source: string, number: number) => `document:ibabs:gemeente:${source}:${number}`;
@@ -103,4 +103,32 @@ Deno.test("a suspect we no longer serve is forgotten", async () => {
     limit: 10,
   });
   assertEquals([outcome.forgotten, asked], [[id("alphen", 99)], []]);
+});
+
+Deno.test("an old version is not a removed document", async () => {
+  const { deps } = makeDeps({ alphen: 3 }, { alphen: "superseded" });
+  const outcome = await runRevalidationSweep(deps, {
+    position: null,
+    suspects: [{ entityId: id("alphen", 1), sourceKey: "alphen" }],
+    limit: 10,
+  });
+  assertEquals([outcome.superseded, outcome.results], [3, []]);
+  assertEquals(outcome.forgotten, [id("alphen", 1)]);
+});
+
+Deno.test("Notubiz asking for a token means a newer version, not a removal", async () => {
+  const originalFetch = globalThis.fetch;
+  const answer = async (code: string) => {
+    globalThis.fetch = () =>
+      Promise.resolve(
+        new Response(`<error><error_code>${code}</error_code></error>`, { status: 400 }),
+      );
+    return (await probeDocumentAtSource("notubiz", "https://api.notubiz.nl/document/1/1")).presence;
+  };
+  try {
+    assertEquals(await answer("2495234254"), "superseded");
+    assertEquals(await answer("16343473364"), "gone");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });

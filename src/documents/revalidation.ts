@@ -42,11 +42,14 @@ export interface SweepOutcome {
   checked: number;
   live: number;
   gone: number;
+  /** Only our version is old; see source_presence.ts. */
+  superseded: number;
   unknown: number;
   results: Array<{ document: SweepDocument; status: "live" | "gone" }>;
   /** Sources where (almost) everything was gone: an outage, nothing recorded. */
   downSourceKeys: string[];
-  /** Suspects we no longer serve, so there is nothing left to report. */
+  /** Suspects we no longer serve, or that turned out to be an old version of a
+   * document: nothing left to report. */
   forgotten: string[];
   /** Where the next run starts; null when this one reached the end. */
   position: SweepPosition | null;
@@ -97,6 +100,7 @@ export async function runRevalidationSweep(
     checked: 0,
     live: 0,
     gone: 0,
+    superseded: 0,
     unknown: 0,
     results: [],
     downSourceKeys: [],
@@ -121,6 +125,10 @@ export async function runRevalidationSweep(
     }
     const document = toSweepDocument(record);
     const status = await probe(document);
+    if (status === "superseded") {
+      outcome.forgotten.push(suspect.entityId);
+      continue;
+    }
     if (status === "unknown") {
       continue;
     }
@@ -155,7 +163,7 @@ export async function runRevalidationSweep(
       continue; // asked above; twice in one run is not two days
     }
     const status = await probe(document);
-    if (status === "unknown") {
+    if (status === "unknown" || status === "superseded") {
       continue;
     }
     const results = bySource.get(document.sourceKey) ?? [];
