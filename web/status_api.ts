@@ -15,7 +15,7 @@ import {
   type SupplierRunWindow,
 } from "../src/ops/store.ts";
 import { listCatalogSources, SUPPLIER_LABELS } from "../src/sources/index.ts";
-import { getExportLog } from "../src/exports/log.ts";
+import { countLiveEntitiesBySourceOffThread } from "../src/exports/live_counts.ts";
 import { getSourceIndexActivity, type SourceIndexActivity } from "./search_api.ts";
 
 /** How long a source may go without a successful import before it stops
@@ -130,6 +130,7 @@ export function buildStatusResponse(options: {
         label: source.label ?? source.key.replaceAll("_", " "),
         supplier: source.supplier,
         organizationType: source.organizationType,
+        partOf: source.municipalityPartOf,
         cbsId: source.cbsId,
         state,
         lastSuccessAt: run?.lastSuccessAt,
@@ -241,6 +242,41 @@ function toSourceCoverage(check: CoverageCheckRecord): SourceCoverage {
   };
 }
 
+/** The counts move slowly and cost about a minute of disk reads, so they are
+ * refreshed less often than the rest, and a status answer never waits on a
+ * refresh once there is a first value. */
+const DOCUMENT_COUNTS_TTL_MS = 60 * 60 * 1000;
+let documentCountsValue: { counts: Map<string, number>; expiresAt: number } | null = null;
+let documentCountsInFlight: Promise<Map<string, number>> | null = null;
+
+function refreshDocumentCounts(): Promise<Map<string, number>> {
+  documentCountsInFlight ??= countLiveEntitiesBySourceOffThread(
+    listCatalogSources().map((source) => source.key),
+    "document:",
+  )
+    .then((counts) => {
+      documentCountsValue = { counts, expiresAt: Date.now() + DOCUMENT_COUNTS_TTL_MS };
+      return counts;
+    })
+    .finally(() => {
+      documentCountsInFlight = null;
+    });
+  return documentCountsInFlight;
+}
+
+async function getDocumentCounts(): Promise<Map<string, number>> {
+  if (!documentCountsValue) {
+    return await refreshDocumentCounts();
+  }
+  if (Date.now() >= documentCountsValue.expiresAt) {
+    refreshDocumentCounts().catch((error: unknown) => {
+      const message = error instanceof Error ? error.message : String(error);
+      console.warn(`[status] document count refresh failed, keeping previous: ${message}`);
+    });
+  }
+  return documentCountsValue.counts;
+}
+
 async function computeStatus(windowHours: number): Promise<StatusResponse> {
   const runStatus = await getIngestStatus(windowHours);
 
@@ -262,11 +298,7 @@ async function computeStatus(windowHours: number): Promise<StatusResponse> {
   // export hands out, and what the coverage check compares with.
   let documentCounts: Map<string, number> | null = null;
   try {
-    const log = await getExportLog();
-    documentCounts = log.countLiveEntitiesBySource(
-      listCatalogSources().map((source) => source.key),
-      "document:",
-    );
+    documentCounts = await getDocumentCounts();
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     console.warn(`[status] document counts unavailable: ${message}`);

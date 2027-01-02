@@ -22,6 +22,7 @@ export const API_ERROR_CODES = [
   "unknown_sort",
   "invalid_date",
   "invalid_limit",
+  "invalid_total",
   "invalid_offset",
   "unsupported_phrase_slop",
   "missing_query",
@@ -30,6 +31,7 @@ export const API_ERROR_CODES = [
   "missing_export_source",
   "unknown_export_source",
   "invalid_export_cursor",
+  "invalid_export_filter",
   "unknown_dcat_format",
   "invalid_ods_ping",
   // 404 — the request was well formed and the thing is not here.
@@ -37,6 +39,7 @@ export const API_ERROR_CODES = [
   "route_not_found",
   "pdf_not_found",
   "pdf_page_not_found",
+  "pages_not_available",
   "unknown_ods_feed",
   // 410 — the thing was here and has been removed; the body says why.
   "entity_removed",

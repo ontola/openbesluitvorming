@@ -161,3 +161,10 @@ Deno.test("an import-only collection source is refused instead of answering zero
   const payload = await body("organization=all_notubiz");
   assert(payload.code === "unknown_organization", JSON.stringify(payload));
 });
+
+Deno.test("a key that differs only in case or separator gets the right one suggested", async () => {
+  for (const guess of ["neder_betuwe", "Neder-Betuwe"]) {
+    const payload = await body(`organization=${guess}`);
+    assert(payload.hint?.includes('"neder-betuwe"'), JSON.stringify(payload));
+  }
+});

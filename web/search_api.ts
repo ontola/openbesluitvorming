@@ -10,6 +10,7 @@ import type {
   SearchResult,
 } from "../src/types.ts";
 import { getConfigValue } from "../src/config.ts";
+import { countLiveEntitiesOffThread } from "../src/exports/live_counts.ts";
 import { getExportLog } from "../src/exports/log.ts";
 import { resultContradictsTally } from "../src/motions/normalize.ts";
 import { NotubizClient } from "../src/notubiz/client.ts";
@@ -26,7 +27,12 @@ import { ObjectStorageClient } from "../src/storage/s3.ts";
 import { readTranscript } from "../src/recordings/storage.ts";
 import { pdfPageCacheKey } from "../src/documents/thumbnails.ts";
 import { futureDateHorizon } from "../src/util/plausible_date.ts";
+import { parseStoredPageChunks } from "../src/pipeline/reindex.ts";
+import { agendaItemsOfDocument } from "./agenda_items.ts";
+import { unwrapBracketedWords } from "./bracketed_words.ts";
+import { type PageRange, selectPages } from "./entity_pages.ts";
 import { getTakenDownIds, isTakenDown } from "./taken_down.ts";
+import { findTranscriptSegment } from "./transcript_moment.ts";
 
 type SearchHit = {
   time?: string;
@@ -38,6 +44,7 @@ type SearchHit = {
   projection_version?: string;
   name?: string;
   organization?: string;
+  committee?: string;
   start_date?: string;
   content?: string;
   file_name?: string;
@@ -53,6 +60,7 @@ type SearchHit = {
     }>;
     derived_content?: {
       markdown_key?: string;
+      page_chunks_key?: string;
       page_count?: number;
       source_page_count?: number;
       transcript_key?: string;
@@ -66,6 +74,7 @@ type SearchHit = {
     chapters?: MeetingRecording["chapters"];
     speakers?: MeetingRecording["speakers"];
     is_referenced_by?: string;
+    committee?: string;
     date_modified?: string;
     agenda?: MeetingAgendaItem[];
     motion_type?: string;
@@ -693,7 +702,7 @@ function summarizeContent(content?: string): string {
   // The same cleaning as a snippet gets. Without a search term there is no
   // snippet, and Notubiz's `<p>` and `&nbsp;` and iBabs's `&#xD;` went into
   // `summary` as they were (#376).
-  const compact = decodeNumericReferences(decodeHtmlEntities(content))
+  const compact = decodeNumericReferences(decodeHtmlEntities(unwrapBracketedWords(content)))
     .replaceAll(/<[^>]*>/g, " ")
     .replaceAll(/\s+/g, " ")
     .trim();
@@ -784,7 +793,7 @@ function sanitizeSnippet(snippet?: string): { text: string; html: string } | und
 
   const HIGHLIGHT_OPEN = "\u0000b\u0000";
   const HIGHLIGHT_CLOSE = "\u0000/b\u0000";
-  const withPlaceholders = snippet
+  const withPlaceholders = unwrapBracketedWords(snippet, { isFragment: true })
     .replaceAll("<b>", HIGHLIGHT_OPEN)
     .replaceAll("</b>", HIGHLIGHT_CLOSE);
 
@@ -993,9 +1002,8 @@ async function estimateTotal(
   // moves a little with the sort again (#265), which is the smaller cost.
   remaining = budget.deadline - performance.now();
   if (
-    !budget.phrase &&
     remaining >= MIN_ESTIMATE_BUDGET_MS &&
-    (sortBy || scan.scannedRows < RATIO_SAMPLE_ROWS)
+    needsRatioSample(sortBy, scan.scannedRows, budget.phrase)
   ) {
     const sampled = await sampledRowsPerResult(quickwit, queryString, remaining);
     if (sampled !== undefined) {
@@ -1006,29 +1014,62 @@ async function estimateTotal(
   return roundEstimate(rows / Math.max(ratio, 1));
 }
 
+/** Whether the estimate needs its own sample, see `estimateTotal`. */
+function needsRatioSample(
+  sortBy: string | undefined,
+  scannedRows: number,
+  phrase: boolean,
+): boolean {
+  return !phrase && (sortBy !== undefined || scannedRows < RATIO_SAMPLE_ROWS);
+}
+
 /** Rows per result, measured once per query and remembered for a while: the
  * same query is asked again for every page and every sort, and a 2,000-row
  * sample is not free. */
 const ratioCache = new Map<string, { ratio: number; expiresAt: number }>();
 const RATIO_CACHE_TTL_MS = 10 * 60 * 1000;
 const RATIO_CACHE_MAX = 500;
+/** Samples under way. A client that opens several pages of one query at once
+ * asks for the same sample several times before the first has answered. */
+const ratioRequests = new Map<string, Promise<number | undefined>>();
+
+/** All `searchResultEntityId` needs. The rest of a row is mostly text, and
+ * downloading that for 2,000 rows took longer than the search itself. */
+const RATIO_SAMPLE_FIELDS = ["entity_id", "entity_type", "parent_entity_id"];
+
+function cachedRatio(queryString: string): number | undefined {
+  const cached = ratioCache.get(queryString);
+  return cached && cached.expiresAt > Date.now() ? cached.ratio : undefined;
+}
 
 async function sampledRowsPerResult(
   quickwit: QuickwitClient,
   queryString: string,
   timeoutMs: number,
 ): Promise<number | undefined> {
-  const now = Date.now();
-  const cached = ratioCache.get(queryString);
-  if (cached && cached.expiresAt > now) {
-    return cached.ratio;
+  const cached = cachedRatio(queryString);
+  if (cached !== undefined) {
+    return cached;
   }
-  try {
-    const sample = await quickwit.searchRequest(
-      { query: queryString, max_hits: RATIO_SAMPLE_ROWS, count_all: false },
-      { timeoutMs },
+  let request = ratioRequests.get(queryString);
+  if (!request) {
+    request = measureRowsPerResult(quickwit, queryString, timeoutMs).finally(() =>
+      ratioRequests.delete(queryString),
     );
-    const hits = sample.hits as SearchHit[];
+    ratioRequests.set(queryString, request);
+  }
+  return await request;
+}
+
+async function measureRowsPerResult(
+  quickwit: QuickwitClient,
+  queryString: string,
+  timeoutMs: number,
+): Promise<number | undefined> {
+  try {
+    const hits = (await quickwit.searchFields(queryString, RATIO_SAMPLE_ROWS, RATIO_SAMPLE_FIELDS, {
+      timeoutMs,
+    })) as SearchHit[];
     const distinct = new Set(hits.map((hit) => searchResultEntityId(hit)));
     if (distinct.size === 0) {
       return undefined;
@@ -1040,7 +1081,7 @@ async function sampledRowsPerResult(
         ratioCache.delete(oldest);
       }
     }
-    ratioCache.set(queryString, { ratio, expiresAt: now + RATIO_CACHE_TTL_MS });
+    ratioCache.set(queryString, { ratio, expiresAt: Date.now() + RATIO_CACHE_TTL_MS });
     return ratio;
   } catch {
     // Keep the scan's own ratio; a rough estimate beats none.
@@ -1076,6 +1117,68 @@ function searchResultEntityType(hit: SearchHit): string {
     return "Meeting";
   }
   return hit.entity_type ?? "Unknown";
+}
+
+/** A transcript hit is presented as its meeting, so it has to say that its
+ * summary is spoken word, usually written out by a machine (#358). */
+function transcriptOrigin(
+  hit: SearchHit,
+): Pick<SearchResult, "summarySource" | "transcriptKind" | "recordingId"> | undefined {
+  if (hit.entity_type !== "Recording") {
+    return undefined;
+  }
+  return {
+    summarySource: "transcript",
+    transcriptKind: hit.payload?.transcript_kind,
+    recordingId: hit.entity_id,
+  };
+}
+
+const MOMENT_MAX_RESULTS = 24;
+const MOMENT_TIMEOUT_MS = 1500;
+
+/** Says at what time the words of a transcript hit were spoken (#421). Reads
+ * the transcripts of the first results of the page only, and gives up after a
+ * moment: the time is an extra, and an answer without it is still right. */
+async function addTranscriptMoments(
+  results: SearchResult[],
+  transcriptKeys: ReadonlyMap<string, string>,
+  budgetMs: number,
+): Promise<void> {
+  const spoken = results
+    .filter((result) => result.summaryHtml && transcriptKeys.has(result.entityId))
+    .slice(0, MOMENT_MAX_RESULTS);
+  const timeoutMs = Math.min(MOMENT_TIMEOUT_MS, budgetMs);
+  if (spoken.length === 0 || timeoutMs <= 0) {
+    return;
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<"timeout">((resolve) => {
+    timer = setTimeout(() => resolve("timeout"), timeoutMs);
+  });
+  try {
+    const storage = await ObjectStorageClient.fromEnvironment();
+    await Promise.all(
+      spoken.map(async (result) => {
+        const stored = await Promise.race([
+          readTranscript(storage, transcriptKeys.get(result.entityId)!).catch(() => undefined),
+          timeout,
+        ]);
+        if (!stored || stored === "timeout") {
+          return;
+        }
+        const segment = findTranscriptSegment(result.summaryHtml!, stored.segments ?? []);
+        if (segment) {
+          result.startSeconds = segment.start_seconds;
+          result.endSeconds = segment.end_seconds;
+        }
+      }),
+    );
+  } catch {
+    // No object storage configured: the results stand without a time.
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function preferIndexedHit(existing: IndexedHit | undefined, candidate: IndexedHit): boolean {
@@ -1171,13 +1274,15 @@ async function collectSearchWindow(
     limit: number;
     dateFrom: string;
     dateTo: string;
+    deferTotal?: boolean;
     previewUrlForKey?: (key: string) => Promise<string | undefined>;
     recordTiming?: SearchTimingRecorder;
   },
 ): Promise<{
   results: SearchResult[];
-  totalCount: number;
+  totalCount?: number;
   totalIsApproximate: boolean;
+  totalPending?: boolean;
   reachableCount: number;
   hasMore: boolean;
 }> {
@@ -1219,6 +1324,7 @@ async function collectSearchWindow(
   const takenDown = await getTakenDownIds();
   const collected = new Map<string, SearchResult>();
   const previewKeys = new Map<string, string>();
+  const transcriptKeys = new Map<string, string>();
   let rawOffset = 0;
   let rawSeen = 0;
   let rawNumHits: number | undefined;
@@ -1300,6 +1406,7 @@ async function collectSearchWindow(
       const result: SearchResult = {
         entityId: resultEntityId,
         organization: displayOrganization(document),
+        organizationKey: document.source_key,
         entityType: normalizedEntityType,
         entityTypeLabel: entityTypeLabel(normalizedEntityType),
         date: formatDate(document.start_date),
@@ -1311,6 +1418,7 @@ async function collectSearchWindow(
             : "Ongetitelde vergadering"),
         summary: snippet ? snippet.text : summarizeContent(document.content),
         summaryHtml: snippet?.html,
+        ...transcriptOrigin(document),
         downloadUrl: document.payload?.media_urls?.[0]?.url ?? document.payload?.original_url,
         matchedPage: document.entity_type === "DocumentPage" ? document.page_number : undefined,
         pageCount: document.payload?.derived_content?.page_count,
@@ -1323,6 +1431,10 @@ async function collectSearchWindow(
       const existing = collected.get(result.entityId);
       if (!existing) {
         collected.set(result.entityId, result);
+        const transcriptKey = document.payload?.derived_content?.transcript_key;
+        if (document.entity_type === "Recording" && snippet && transcriptKey) {
+          transcriptKeys.set(result.entityId, transcriptKey);
+        }
       }
     }
 
@@ -1359,11 +1471,15 @@ async function collectSearchWindow(
     );
   }
   const previewMs = performance.now() - previewStart;
+  const momentStart = performance.now();
+  await addTranscriptMoments(pageResults, transcriptKeys, deadline - momentStart);
+  const momentMs = performance.now() - momentStart;
 
   options.recordTiming?.({ name: "quickwit", durationMs: quickwitMs });
   options.recordTiming?.({ name: "shape", durationMs: shapeMs });
   options.recordTiming?.({ name: "filter_sort", durationMs: filterSortMs });
   options.recordTiming?.({ name: "preview", durationMs: previewMs });
+  options.recordTiming?.({ name: "moments", durationMs: momentMs });
 
   // Count results, not rows.
   //
@@ -1388,7 +1504,17 @@ async function collectSearchWindow(
   const groupedCount = sortedResults.length;
   const scannedEverything = exhausted && !scanLimitReached;
   let totalCount = groupedCount;
-  if (!scannedEverything) {
+  // Measured 2027-01-01 over 16 new queries: the sample behind the estimate took
+  // 0.8 s of a median 1.3 s, while the results were ready after 0.4 s. A caller
+  // that asked for the total later gets the results now. Only the sample is worth
+  // a second request: without it the estimate is one count, 0.05 to 0.12 s.
+  const totalPending =
+    options.deferTotal === true &&
+    !scannedEverything &&
+    needsRatioSample(sortBy, rawSeen, phrase) &&
+    cachedRatio(queryString) === undefined;
+  if (!scannedEverything && !totalPending) {
+    const estimateStart = performance.now();
     totalCount = Math.max(
       groupedCount,
       await estimateTotal(
@@ -1403,6 +1529,7 @@ async function collectSearchWindow(
         { deadline, phrase },
       ),
     );
+    options.recordTiming?.({ name: "estimate", durationMs: performance.now() - estimateStart });
   }
 
   // Every page is read from the top with the same row budget, so when the
@@ -1413,7 +1540,7 @@ async function collectSearchWindow(
   const reachableCount = scannedEverything ? totalCount : groupedCount;
   return {
     results: pageResults,
-    totalCount,
+    ...(totalPending ? { totalPending } : { totalCount }),
     totalIsApproximate: !scannedEverything,
     reachableCount,
     hasMore:
@@ -1705,6 +1832,8 @@ export async function searchMeetings(
     dateTo?: string;
     offset?: number;
     limit?: number;
+    /** Leave the total out when estimating it would hold up the results. */
+    deferTotal?: boolean;
     recordTiming?: SearchTimingRecorder;
   } = {},
 ): Promise<SearchResponse> {
@@ -1745,6 +1874,7 @@ export async function searchMeetings(
     dateTo,
     offset,
     limit,
+    deferTotal: options.deferTotal,
     previewUrlForKey,
     recordTiming: options.recordTiming,
   });
@@ -1752,11 +1882,16 @@ export async function searchMeetings(
 
 export async function getEntityContent(
   entityId: string,
-  /** Internal: stops a motion's attachment lookup from recursing. An
-   * attachment that itself advertises one would otherwise loop forever, and a
-   * self-referential id is enough to hang the request. */
-  resolveAttachment = true,
+  options: {
+    /** Internal: stops a motion's attachment lookup from recursing. An
+     * attachment that itself advertises one would otherwise loop forever, and a
+     * self-referential id is enough to hang the request. */
+    resolveAttachment?: boolean;
+    /** Answer with these pages instead of the whole text (#384). */
+    pages?: PageRange;
+  } = {},
 ): Promise<EntityContentResponse | null> {
+  const { resolveAttachment = true, pages: pageRange } = options;
   const quickwit = new QuickwitClient();
   const response = await quickwit.search(
     `projection_version:${escapeTerm(currentProjectionVersion())} AND entity_id:${escapeTerm(entityId)}`,
@@ -1780,11 +1915,24 @@ export async function getEntityContent(
     : undefined;
 
   let markdownText: string | undefined;
+  let pages: EntityContentResponse["pages"];
+  let pageCount = hit.payload?.derived_content?.page_count;
   const markdownKey = hit.payload?.derived_content?.markdown_key;
+  const pageChunksKey = hit.payload?.derived_content?.page_chunks_key;
 
-  if (markdownKey) {
+  if (pageRange) {
+    if (pageChunksKey) {
+      const storage = await ObjectStorageClient.fromEnvironment();
+      const raw = await storage.getObjectText(pageChunksKey);
+      const chunks = raw ? parseStoredPageChunks(raw) : null;
+      if (chunks) {
+        pages = selectPages(chunks, pageRange);
+        pageCount ??= chunks.length;
+      }
+    }
+  } else if (markdownKey) {
     const storage = await ObjectStorageClient.fromEnvironment();
-    markdownText = await storage.getObjectText(markdownKey);
+    markdownText = unwrapBracketedWords(await storage.getObjectText(markdownKey));
   }
 
   let agenda = hit.payload?.agenda;
@@ -1830,6 +1978,8 @@ export async function getEntityContent(
   }
 
   const motions = hit.entity_type === "Meeting" ? await getMeetingMotions(entityId) : undefined;
+  const committee = hit.entity_type === "Meeting" ? await getMeetingCommittee(hit) : undefined;
+  const agendaItems = await getDocumentAgendaItems(hit, hit.entity_id ?? entityId);
   const recordings =
     hit.entity_type === "Meeting" ? await getMeetingRecordings(entityId) : undefined;
   const motion = hit.entity_type === "Motion" ? motionFromHit(hit) : undefined;
@@ -1841,7 +1991,7 @@ export async function getEntityContent(
   let motionAttachment: EntityContentResponse | null = null;
   const attachmentId = hit.payload?.attachment?.[0];
   if (motion && resolveAttachment && attachmentId && attachmentId !== entityId) {
-    motionAttachment = await getEntityContent(attachmentId, false);
+    motionAttachment = await getEntityContent(attachmentId, { resolveAttachment: false });
   }
 
   return {
@@ -1864,17 +2014,65 @@ export async function getEntityContent(
     // Fall back to the attachment's text and file for a motion; its own
     // fields are always empty.
     markdownText: markdownText ?? motionAttachment?.markdownText,
+    pages,
+    pageCount,
+    sourcePageCount: hit.payload?.derived_content?.source_page_count,
     downloadUrl: downloadUrl ?? motionAttachment?.downloadUrl,
     contentType: contentType ?? motionAttachment?.contentType,
     pdfUrl: pdfUrl ?? motionAttachment?.pdfUrl,
     pdfEntityId: pdfUrl ? undefined : motionAttachment?.entityId,
     meetingId: parentMeetingId(hit),
+    agendaItems: agendaItems.length > 0 ? agendaItems : undefined,
+    committee,
     sourceUrl: entitySourceUrl(hit, hit.entity_id ?? entityId),
     agenda: withDownloadUrls(agenda),
     motions: motions && motions.length > 0 ? motions : undefined,
     recordings: recordings && recordings.length > 0 ? recordings : undefined,
     motion,
   };
+}
+
+/** Where on the agenda of its meeting a document is listed (#424). The link is
+ * stored on the meeting, so it is looked up there, in the export log: one row
+ * by primary key. Failing costs this field and not the document. */
+async function getDocumentAgendaItems(hit: SearchHit, entityId: string) {
+  const meetingId = hit.entity_type === "Document" ? parentMeetingId(hit) : undefined;
+  if (!meetingId || !hit.source_key) {
+    return [];
+  }
+  try {
+    const meeting = (await getExportLog()).getEntityRecord(hit.source_key, meetingId);
+    const agenda = (meeting?.payload as { agenda?: MeetingAgendaItem[] } | undefined)?.agenda;
+    return agendaItemsOfDocument(agenda, entityId);
+  } catch (error) {
+    console.warn(
+      `[detail] agenda item lookup failed for ${entityId}:`,
+      error instanceof Error ? error.message : error,
+    );
+    return [];
+  }
+}
+
+/** The body that meets, with its name (#361). A meeting only stores the id. The
+ * name is an extra: a failing lookup leaves it out and keeps the meeting. */
+async function getMeetingCommittee(hit: SearchHit): Promise<EntityContentResponse["committee"]> {
+  const id = hit.committee ?? hit.payload?.committee;
+  if (!id) {
+    return undefined;
+  }
+  try {
+    const response = await new QuickwitClient().search(
+      `projection_version:${escapeTerm(currentProjectionVersion())} AND entity_id:${escapeTerm(id)}`,
+      8,
+    );
+    return { id, name: dedupeLatestHits(response.hits as SearchHit[])[0]?.name };
+  } catch (error) {
+    console.warn(
+      `[detail] committee lookup failed for ${id}:`,
+      error instanceof Error ? error.message : error,
+    );
+    return { id };
+  }
 }
 
 /** The meeting an entity hangs off, and only a meeting (#424).
@@ -2284,7 +2482,7 @@ async function computeIndexStats(): Promise<IndexStats> {
   // every entity at least once).
   let uniqueDocumentCount = 0;
   try {
-    uniqueDocumentCount = (await getExportLog()).countLiveEntities("document:");
+    uniqueDocumentCount = await countLiveEntitiesOffThread("document:");
   } catch {
     // No export log (e.g. read-only local setup): keep the Quickwit count.
   }
@@ -2306,6 +2504,7 @@ export const __test__ = {
   entityTypeLabel,
   searchResultEntityId,
   searchResultEntityType,
+  transcriptOrigin,
   preferIndexedHit,
   withDownloadUrls,
   entitySourceUrl,

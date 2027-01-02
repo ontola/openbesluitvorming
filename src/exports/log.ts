@@ -4,6 +4,7 @@ import { isTextLeftInStorage } from "../documents/stored_extraction.ts";
 import { stableStringify } from "../events/entity_commit.ts";
 import { compactEntityPayload } from "../quickwit/project.ts";
 import { ObjectStorageClient } from "../storage/s3.ts";
+import { countLiveEntities, countLiveEntitiesBySource } from "./counts.ts";
 import type {
   EntityCommitEvent,
   ExportChangeRecord,
@@ -16,6 +17,18 @@ export const EXPORT_BATCH_LIMIT_MAX = 1000;
 export const EXPORT_BATCH_LIMIT_DEFAULT = 500;
 /** Most records one published changes segment holds: one full page. */
 export const EXPORT_SEGMENT_MAX_RECORDS = EXPORT_BATCH_LIMIT_MAX;
+
+/** Most records one filtered changes page looks at. A filter that matches
+ * almost nothing would otherwise read a source's whole log for one page; now
+ * the page comes back short, or empty, with a cursor to go on from. */
+export const EXPORT_SCAN_LIMIT = 5000;
+
+export interface ExportFilter {
+  /** ISO time: only records from this moment on. */
+  since?: string;
+  op?: ExportChangeRecord["op"];
+  entityTypes?: readonly string[];
+}
 
 /** Structural subset of ObjectStorageClient so tests can use an in-memory fake. */
 export interface ExportSegmentStorage {
@@ -33,6 +46,11 @@ export class ExportStorageError extends Error {
     super(message, options);
     this.name = "ExportStorageError";
   }
+}
+
+export interface ExportChangesPage extends ExportPage {
+  /** The end of the log: the cursor of a client that has read everything. */
+  headCursor: string;
 }
 
 export interface ExportSnapshotPage extends ExportPage {
@@ -133,60 +151,14 @@ export class ExportChangesLog {
     `);
   }
 
-  /** Number of distinct live (non-deleted) entities whose id starts with the
-   * prefix, e.g. "document:". Unlike the Quickwit index — which holds one row
-   * per commit and re-commits the same entity on every run that touches it
-   * (measured 3.5x duplication, July 2026) — this table is keyed per entity,
-   * so the count is deduplicated by construction. */
+  /** See `countLiveEntities` in counts.ts. Blocks the thread while it runs. */
   countLiveEntities(idPrefix: string): number {
-    // Rewritten from `entity_id LIKE ${idPrefix}%` as an explicit range scan:
-    // it's the same set of rows (idPrefix is a plain literal, no wildcards),
-    // but a range scan is guaranteed to use idx_export_entity_state_entity_id_op
-    // regardless of SQLite version/collation quirks in the LIKE optimizer.
-    const upperBound =
-      idPrefix.slice(0, -1) + String.fromCharCode(idPrefix.charCodeAt(idPrefix.length - 1) + 1);
-    const row = this.db
-      .prepare(
-        `SELECT COUNT(*) AS count FROM export_entity_state
-         WHERE entity_id >= ? AND entity_id < ? AND op != 'delete'`,
-      )
-      .get(idPrefix, upperBound) as { count?: number } | undefined;
-    return row?.count ?? 0;
+    return countLiveEntities(this.db, idPrefix);
   }
 
-  /** Live entities per source under an id prefix, for the sources asked
-   * about. Each source is one range over the primary key (source_key,
-   * entity_id), which that index covers on its own, so no row is read: 0.3 s
-   * for 5.3 million documents in 330 sources, where a single GROUP BY over the
-   * entity_id index read every row and took 50 s (measured November 2026).
-   * Deletes are subtracted in one pass over idx_export_entity_state_entity_id_op,
-   * which carries `op`. A source without rows answers 0. */
+  /** See `countLiveEntitiesBySource` in counts.ts. Blocks the thread while it runs. */
   countLiveEntitiesBySource(sourceKeys: readonly string[], idPrefix: string): Map<string, number> {
-    const upperBound =
-      idPrefix.slice(0, -1) + String.fromCharCode(idPrefix.charCodeAt(idPrefix.length - 1) + 1);
-    const total = this.db.prepare(
-      `SELECT COUNT(*) AS count FROM export_entity_state
-       WHERE source_key = ? AND entity_id >= ? AND entity_id < ?`,
-    );
-    const counts = new Map<string, number>();
-    for (const sourceKey of sourceKeys) {
-      const row = total.get(sourceKey, idPrefix, upperBound) as { count?: number } | undefined;
-      counts.set(sourceKey, row?.count ?? 0);
-    }
-    const deleted = this.db
-      .prepare(
-        `SELECT source_key, COUNT(*) AS count FROM export_entity_state
-         WHERE entity_id >= ? AND entity_id < ? AND op = 'delete'
-         GROUP BY source_key`,
-      )
-      .all(idPrefix, upperBound) as Array<{ source_key: string; count: number }>;
-    for (const row of deleted) {
-      const count = counts.get(row.source_key);
-      if (count !== undefined) {
-        counts.set(row.source_key, count - row.count);
-      }
-    }
-    return counts;
+    return countLiveEntitiesBySource(this.db, sourceKeys, idPrefix);
   }
 
   /** Record an entity commit. Returns the appended record, or null when the
@@ -520,24 +492,62 @@ export class ExportChangesLog {
   }
 
   /** Read change records with seq >= cursor, oldest first, from published
-   * segments plus the unflushed pending tail. */
+   * segments plus the unflushed pending tail. With a filter the cursor still
+   * moves past every record that was looked at, so a page can hold fewer
+   * records than `limit`, or none, while `hasMore` is true. */
   async readChanges(
     sourceKey: string,
-    options: { cursor?: string | null; limit?: number } = {},
-  ): Promise<ExportPage> {
-    const cursor = parseChangesCursor(options.cursor);
+    options: { cursor?: string | null; limit?: number; filter?: ExportFilter } = {},
+  ): Promise<ExportChangesPage> {
+    const { since, op, entityTypes } = options.filter ?? {};
+    const sinceMs = since ? Date.parse(since) : null;
+    const sinceIso = since ? new Date(since).toISOString() : "";
     const limit = clampLimit(options.limit);
     const records: ExportChangeRecord[] = [];
+    let nextCursor = parseChangesCursor(options.cursor);
+    let scanned = 0;
+    const isFull = () => records.length >= limit || scanned >= EXPORT_SCAN_LIMIT;
+    const take = (record: ExportChangeRecord): void => {
+      scanned += 1;
+      nextCursor = record.seq + 1;
+      if (
+        (sinceMs === null || Date.parse(record.time) >= sinceMs) &&
+        (!op || record.op === op) &&
+        (!entityTypes || entityTypes.includes(record.entity_type))
+      ) {
+        records.push(record);
+      }
+    };
 
+    // Head and tail are read before the segments: a flush in between then
+    // shows its records twice instead of not at all.
+    const firstPending = this.db
+      .prepare(
+        `SELECT COALESCE(
+           (SELECT MIN(seq) FROM export_pending WHERE source_key = ?),
+           (SELECT next_seq FROM export_head WHERE source_key = ?), 0) AS seq`,
+      )
+      .get(sourceKey, sourceKey) as { seq: number };
+    // A segment is registered after its records were written, so one
+    // registered before `since` holds nothing the caller asked for. Splitting
+    // an old segment registers it again: then it is read and filtered.
     const segments = this.db
       .prepare(
-        `SELECT object_key FROM export_segment
-         WHERE source_key = ? AND end_seq >= ? ORDER BY start_seq`,
+        `SELECT start_seq, object_key FROM export_segment
+         WHERE source_key = ? AND end_seq >= ? AND created_at >= ? ORDER BY start_seq`,
       )
-      .all(sourceKey, cursor) as Array<{ object_key: string }>;
+      .all(sourceKey, nextCursor, sinceIso) as Array<{ start_seq: number; object_key: string }>;
+    if (since) {
+      // Step over the segments left out, or a client with an empty page would
+      // get its own cursor back and ask the same thing for ever.
+      nextCursor = Math.max(
+        nextCursor,
+        Math.min(firstPending.seq, segments[0]?.start_seq ?? firstPending.seq),
+      );
+    }
 
     for (const segment of segments) {
-      if (records.length >= limit) {
+      if (isFull()) {
         break;
       }
       try {
@@ -547,11 +557,11 @@ export class ExportChangesLog {
             continue;
           }
           const record = JSON.parse(trimmed) as ExportChangeRecord;
-          if (record.seq < cursor) {
+          if (record.seq < nextCursor) {
             continue;
           }
-          records.push(record);
-          if (records.length >= limit) {
+          take(record);
+          if (isFull()) {
             break;
           }
         }
@@ -568,24 +578,41 @@ export class ExportChangesLog {
       }
     }
 
-    if (records.length < limit) {
-      const fromSeq = records.length > 0 ? records[records.length - 1].seq + 1 : cursor;
+    if (!isFull()) {
       const pendingRows = this.db
         .prepare(
           `SELECT record FROM export_pending
            WHERE source_key = ? AND seq >= ? ORDER BY seq LIMIT ?`,
         )
-        .all(sourceKey, fromSeq, limit - records.length) as Array<{ record: string }>;
+        .all(
+          sourceKey,
+          nextCursor,
+          options.filter ? EXPORT_SCAN_LIMIT - scanned : limit - records.length,
+        ) as Array<{ record: string }>;
+      // An import can flush while the segments above were being read. Its
+      // records are then in a segment this page did not see: stop before them.
+      const flushedMeanwhile =
+        pendingRows.length > 0 &&
+        this.db
+          .prepare(
+            `SELECT 1 FROM export_segment
+             WHERE source_key = ? AND start_seq >= ? AND created_at >= ? LIMIT 1`,
+          )
+          .get(sourceKey, nextCursor, sinceIso) !== undefined;
       for (const row of pendingRows) {
-        records.push(JSON.parse(row.record) as ExportChangeRecord);
+        if (flushedMeanwhile || isFull()) {
+          break;
+        }
+        take(JSON.parse(row.record) as ExportChangeRecord);
       }
     }
 
-    const nextCursor = records.length > 0 ? records[records.length - 1].seq + 1 : cursor;
+    const head = this.headNextSeq(sourceKey);
     return {
       records,
       nextCursor: String(nextCursor),
-      hasMore: nextCursor < this.headNextSeq(sourceKey),
+      hasMore: nextCursor < head,
+      headCursor: String(head),
     };
   }
 
@@ -691,19 +718,37 @@ export class ExportChangesLog {
    * previous page. */
   readSnapshot(
     sourceKey: string,
-    options: { cursor?: string | null; limit?: number } = {},
+    options: { cursor?: string | null; limit?: number; entityTypes?: readonly string[] } = {},
   ): ExportSnapshotPage {
     const limit = clampLimit(options.limit);
     const afterEntityId = options.cursor ?? "";
     const changesCursor = String(this.headNextSeq(sourceKey));
 
-    const rows = this.db
-      .prepare(
-        `SELECT entity_id, record FROM export_entity_state
-         WHERE source_key = ? AND op = 'upsert' AND entity_id > ?
-         ORDER BY entity_id LIMIT ?`,
-      )
-      .all(sourceKey, afterEntityId, limit + 1) as Array<{ entity_id: string; record: string }>;
+    // An entity id starts with its type, so a type is one primary-key range.
+    // One query per range: a single query with a filter would walk past every
+    // document of a source to reach its motions.
+    const prefixes = options.entityTypes?.map((type) => `${type.toLowerCase()}:`).sort() ?? [""];
+    const rows: Array<{ entity_id: string; record: string }> = [];
+    for (const prefix of prefixes) {
+      if (rows.length > limit) {
+        break;
+      }
+      rows.push(
+        ...(this.db
+          .prepare(
+            `SELECT entity_id, record FROM export_entity_state
+             WHERE source_key = ? AND op = 'upsert'
+               AND entity_id > ? AND entity_id < ?
+             ORDER BY entity_id LIMIT ?`,
+          )
+          .all(
+            sourceKey,
+            afterEntityId > prefix ? afterEntityId : prefix,
+            `${prefix}\uffff`,
+            limit + 1 - rows.length,
+          ) as Array<{ entity_id: string; record: string }>),
+      );
+    }
 
     const hasMore = rows.length > limit;
     const page = rows.slice(0, limit);
@@ -714,6 +759,10 @@ export class ExportChangesLog {
   }
 }
 
+export function exportLogPath(): Promise<string> {
+  return getConfigValue("WOOZI_EXPORT_LOG_PATH", "./woozi-export-log.sqlite3");
+}
+
 let exportLogPromise: Promise<ExportChangesLog> | null = null;
 
 /** Shared export log wired to the configured SQLite path and object storage.
@@ -721,7 +770,7 @@ let exportLogPromise: Promise<ExportChangesLog> | null = null;
 export function getExportLog(): Promise<ExportChangesLog> {
   if (!exportLogPromise) {
     exportLogPromise = (async () => {
-      const path = await getConfigValue("WOOZI_EXPORT_LOG_PATH", "./woozi-export-log.sqlite3");
+      const path = await exportLogPath();
       const directory = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
       if (directory) {
         await Deno.mkdir(directory, { recursive: true }).catch(() => undefined);

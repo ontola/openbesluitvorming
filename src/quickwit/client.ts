@@ -461,29 +461,66 @@ export class QuickwitClient {
     });
   }
 
+  /** The first `size` rows of a query in the same order as an unsorted
+   * `searchRequest`, holding only the named fields.
+   *
+   * The native search API always returns whole rows, text included: 2,000 of
+   * them were 53 to 182 MB per query on production (2026-12-30). Only the
+   * Elasticsearch-compatible endpoint can leave fields out. Its query strings
+   * default to OR where the native API defaults to AND, hence the operator. */
+  async searchFields(
+    query: string,
+    size: number,
+    fields: string[],
+    options: { timeoutMs?: number } = {},
+  ): Promise<Array<Record<string, unknown>>> {
+    const params = new URLSearchParams({ _source_includes: fields.join(",") });
+    const response = await this.postSearch<{
+      hits: { hits: Array<{ _source: Record<string, unknown> }> };
+    }>(
+      `/api/v1/_elastic/${this.indexId}/_search?${params}`,
+      {
+        query: { query_string: { query, default_operator: "AND" } },
+        size,
+        track_total_hits: false,
+      },
+      options,
+    );
+    return response.hits.hits.map((hit) => hit._source);
+  }
+
   /** `timeoutMs` narrows the budget for this request, so a caller that makes
    * several requests for one answer can keep their total within one budget. */
   async searchRequest(
     body: QuickwitSearchRequest,
     options: { timeoutMs?: number } = {},
   ): Promise<QuickwitSearchResponse> {
+    return await this.postSearch<QuickwitSearchResponse>(
+      `/api/v1/${this.indexId}/search`,
+      body,
+      options,
+    );
+  }
+
+  private async postSearch<T>(
+    path: string,
+    body: unknown,
+    options: { timeoutMs?: number },
+  ): Promise<T> {
     const attempts = getSearchAttempts();
     const timeoutMs = Math.max(1, Math.min(options.timeoutMs ?? Infinity, getSearchTimeoutMs()));
     let lastError: unknown;
 
     for (let attempt = 1; attempt <= attempts; attempt += 1) {
       try {
-        return await fetchJson<QuickwitSearchResponse>(
-          `${this.baseUrl}/api/v1/${this.indexId}/search`,
-          {
-            method: "POST",
-            headers: {
-              "content-type": "application/json",
-            },
-            signal: AbortSignal.timeout(timeoutMs),
-            body: JSON.stringify(body),
+        return await fetchJson<T>(`${this.baseUrl}${path}`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
           },
-        );
+          signal: AbortSignal.timeout(timeoutMs),
+          body: JSON.stringify(body),
+        });
       } catch (error) {
         if (error instanceof Error && error.name === "TimeoutError") {
           throw new SearchTimeoutError(timeoutMs);

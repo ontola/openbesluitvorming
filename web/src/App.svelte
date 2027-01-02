@@ -87,6 +87,8 @@
   let indexProvinceCount = 7;
   let totalCount: number | null = null;
   let totalIsApproximate = false;
+  /** The results are in and the number of them is still being estimated. */
+  let totalPending = false;
   /** What the API said when it refused, so the reason reaches the reader.
    *
    * A failed search emptied the list and left the ordinary "geen resultaten"
@@ -153,6 +155,7 @@
   const HERO_FADE_LEAD = 190;
   let searchRequestId = 0;
   let searchAbortController: AbortController | null = null;
+  let totalAbortController: AbortController | null = null;
 
   const highPriorityPreviewCount = 3;
 
@@ -1275,14 +1278,46 @@
     return JSON.stringify({ query, organization, entityType, sort, dateFrom, dateTo });
   }
 
-  async function fetchSearchPage(offset: number, signal?: AbortSignal): Promise<SearchResponse> {
+  async function fetchSearchPage(
+    offset: number,
+    signal?: AbortSignal,
+    withTotal = false,
+  ): Promise<SearchResponse> {
     const params = routeStateToSearchParams({ ...currentRouteState(), view: "" });
     params.set("offset", `${offset}`);
     params.set("limit", `${PAGE_SIZE}`);
+    if (!withTotal) params.set("total", "later");
     return await fetchJson<SearchResponse>(`/api/search?${params.toString()}`, { signal });
   }
 
+  function cancelPendingTotal(): void {
+    totalAbortController?.abort();
+    totalAbortController = null;
+    totalPending = false;
+  }
+
+  /** Estimating the number of results of a new query takes longer than finding
+   * the results, so the list is shown first and the number filled in here. A
+   * failure costs the reader only the number. */
+  async function loadPendingTotal(): Promise<void> {
+    const controller = new AbortController();
+    totalAbortController = controller;
+    totalPending = true;
+    try {
+      const payload = await fetchSearchPage(0, controller.signal, true);
+      if (totalAbortController !== controller || !totalPending) return;
+      totalCount = payload.totalCount ?? null;
+      totalIsApproximate = payload.totalIsApproximate ?? false;
+      totalPending = false;
+    } catch {
+      // The title stays without a number.
+    } finally {
+      if (totalAbortController === controller) totalAbortController = null;
+    }
+  }
+
   async function runSearch(mode: "push" | "replace" = "push"): Promise<void> {
+    cancelPendingTotal();
     const hasFilters = hasActiveSearchFilters();
 
     if (!hasFilters) {
@@ -1336,6 +1371,7 @@
       totalIsApproximate = payload.totalIsApproximate ?? false;
       hasMore = payload.hasMore ?? false;
       nextSearchOffset = PAGE_SIZE;
+      if (payload.totalPending) void loadPendingTotal();
 
       if (view) {
         const selected = results.find((item) => item.entityId === view);
@@ -1400,8 +1436,11 @@
       const newResults = nextResults.filter((item) => !seen.has(item.entityId));
       results = [...results, ...newResults];
       nextSearchOffset = requestedOffset + PAGE_SIZE;
-      totalCount = payload.totalCount ?? totalCount;
-      totalIsApproximate = payload.totalIsApproximate ?? totalIsApproximate;
+      if (payload.totalCount !== undefined) {
+        cancelPendingTotal();
+        totalCount = payload.totalCount;
+        totalIsApproximate = payload.totalIsApproximate ?? totalIsApproximate;
+      }
       hasMore = newResults.length > 0 && (payload.hasMore ?? false);
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") {
@@ -1434,6 +1473,7 @@
     }
 
     if (query.trim().length < 2 && !hasAdvancedSearchFilters()) {
+      cancelPendingTotal();
       searchAbortController?.abort();
       searchAbortController = null;
       results = [];
@@ -1541,6 +1581,7 @@
     // the API refuses one without query or organization, so open the item directly (#444).
     const viewOnly = view && !query.trim() && !organization.trim();
     if (viewOnly || (!hasActiveSearchFilters() && !view)) {
+      cancelPendingTotal();
       searched = false;
       results = [];
       totalCount = null;
@@ -1727,6 +1768,8 @@
       ? "Zoeken..."
       : searchError
         ? "Zoekopdracht geweigerd"
+        : totalPending
+          ? "Resultaten"
         : totalIsApproximate && totalCount !== null
           ? `Resultaten (ongeveer ${formatCount(totalCount)})`
           : `Resultaten (${formatCount(totalCount ?? results.length)})`;

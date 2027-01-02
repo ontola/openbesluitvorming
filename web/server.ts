@@ -42,17 +42,20 @@ import { filterStatusBySource, getStatus } from "./status_api.ts";
 import { DCAT_CONTENT_TYPES, getDcatCatalog, negotiateDcatFormat } from "./dcat_api.ts";
 import { RATE_LIMIT_PAGE_UNIT, RateLimiter, type RateVerdict, requestCost } from "./rate_limit.ts";
 import { apiError } from "./api_errors.ts";
+import { parsePageRange } from "./entity_pages.ts";
+import { listPublicSources } from "./sources_api.ts";
 import { handleOdsPing } from "./ods_ping.ts";
 import { validateSearchParams } from "./search_params.ts";
 import { entityGoneResponse, sourceKeyOfEntityId } from "./entity_gone.ts";
 import { SearchTimeoutError } from "../src/quickwit/client.ts";
+import { PdfFetchCache } from "./pdf_fetch_cache.ts";
 import { phraseSearchSlots, SearchGate } from "./search_gate.ts";
 import { reportCrashes, reportError } from "../src/error_reporting.ts";
 import { createReportsHandler, REPORTS_PATH_PREFIX } from "./reports.ts";
 import { createOpsHandler, OPS_PATH_PREFIX } from "./ops_api.ts";
 import { fetchExtractorStats } from "./extractors.ts";
 import { SITEMAP_FILE_PATTERN, SITEMAP_INDEX_KEY, SITEMAP_PREFIX } from "../src/exports/sitemap.ts";
-import { toNdjson } from "../src/exports/ndjson.ts";
+import { exportResponse, parseExportOptions } from "./export_params.ts";
 
 const root = new URL("./", import.meta.url);
 const distRoot = new URL("./dist/", import.meta.url);
@@ -70,7 +73,11 @@ const port = Number(Deno.env.get("PORT") ?? "8787");
 const storage = await ObjectStorageClient.fromEnvironment();
 
 // Short-lived cache to deduplicate concurrent PDF downloads for the same document.
-const pdfFetchCache = new Map<string, Promise<Uint8Array>>();
+const pdfFetchCache = new PdfFetchCache(downloadPdf, {
+  maxBytes: 256 * 1024 * 1024,
+  maxDownloads: 8,
+  ttlMs: 30_000,
+});
 
 function toResponseBuffer(bytes: Uint8Array): ArrayBuffer {
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
@@ -148,15 +155,6 @@ function exportLimitParam(url: URL): number | undefined {
   return raw === null ? undefined : Number(raw);
 }
 
-function ndjsonResponse(records: unknown[], headers: Record<string, string>): Response {
-  return new Response(toNdjson(records), {
-    headers: {
-      "content-type": "application/x-ndjson; charset=utf-8",
-      ...headers,
-    },
-  });
-}
-
 function searchRequestMetadata(url: URL): Record<string, unknown> {
   const query = url.searchParams.get("query") ?? "";
   return {
@@ -232,22 +230,17 @@ async function measureTiming<T>(
   }
 }
 
-function cachedFetchPdf(pdfUrl: string): Promise<Uint8Array> {
-  if (!pdfFetchCache.has(pdfUrl)) {
-    const promise = fetch(pdfUrl, { redirect: "follow" })
-      .then((r) => {
-        if (!r.ok) throw new Error(`PDF ophalen mislukt: ${r.status}`);
-        return r.arrayBuffer();
-      })
-      .then((ab) => new Uint8Array(ab))
-      .catch((err) => {
-        pdfFetchCache.delete(pdfUrl);
-        throw err;
-      });
-    pdfFetchCache.set(pdfUrl, promise);
-    setTimeout(() => pdfFetchCache.delete(pdfUrl), 30_000);
+async function downloadPdf(pdfUrl: string): Promise<Uint8Array> {
+  // Covers the body too: a stalled download would otherwise hold its slot.
+  const response = await fetch(pdfUrl, {
+    redirect: "follow",
+    signal: AbortSignal.timeout(60_000),
+  });
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new Error(`PDF ophalen mislukt: ${response.status}`);
   }
-  return pdfFetchCache.get(pdfUrl)!;
+  return new Uint8Array(await response.arrayBuffer());
 }
 
 const reconciledRuns = await reconcileInterruptedRuns();
@@ -367,9 +360,7 @@ async function handleRequest(request: Request): Promise<Response> {
 
   if (url.pathname === "/api/sources") {
     const implementedOnly = url.searchParams.get("implemented") === "true";
-    const sources = listAdminSourceOptions().filter(
-      (source) => !source.isAggregate && (implementedOnly ? source.implemented : true),
-    );
+    const sources = listPublicSources({ implementedOnly });
     return Response.json({ sources } satisfies AdminSourcesResponse);
   }
 
@@ -438,6 +429,10 @@ async function handleRequest(request: Request): Promise<Response> {
     if (invalidSource) {
       return invalidSource;
     }
+    const options = parseExportOptions(url, "changes");
+    if (options instanceof Response) {
+      return options;
+    }
     let cursor: string | null;
     try {
       cursor = url.searchParams.get("cursor");
@@ -454,10 +449,15 @@ async function handleRequest(request: Request): Promise<Response> {
       const page = await log.readChanges(sourceKey, {
         cursor,
         limit: exportLimitParam(url),
+        filter: options.filter,
       });
-      return ndjsonResponse(page.records, {
-        "x-next-cursor": page.nextCursor,
-        "x-has-more": String(page.hasMore),
+      return exportResponse(request, page.records, {
+        includePayload: options.includePayload,
+        headers: {
+          "x-next-cursor": page.nextCursor,
+          "x-has-more": String(page.hasMore),
+          "x-head-cursor": page.headCursor,
+        },
       });
     } catch (error) {
       return exportFailure(error, "changes", sourceKey);
@@ -470,16 +470,24 @@ async function handleRequest(request: Request): Promise<Response> {
     if (invalidSource) {
       return invalidSource;
     }
+    const options = parseExportOptions(url, "snapshot");
+    if (options instanceof Response) {
+      return options;
+    }
     try {
       const log = await getExportLog();
       const page = log.readSnapshot(sourceKey, {
         cursor: url.searchParams.get("cursor"),
         limit: exportLimitParam(url),
+        entityTypes: options.filter.entityTypes,
       });
-      return ndjsonResponse(page.records, {
-        "x-next-cursor": page.nextCursor,
-        "x-has-more": String(page.hasMore),
-        "x-changes-cursor": page.changesCursor,
+      return exportResponse(request, page.records, {
+        includePayload: options.includePayload,
+        headers: {
+          "x-next-cursor": page.nextCursor,
+          "x-has-more": String(page.hasMore),
+          "x-changes-cursor": page.changesCursor,
+        },
       });
     } catch (error) {
       return exportFailure(error, "snapshot", sourceKey);
@@ -695,6 +703,7 @@ async function handleRequest(request: Request): Promise<Response> {
           dateTo: url.searchParams.get("dateTo") ?? "",
           offset: Number(url.searchParams.get("offset") ?? "0"),
           limit: Number(url.searchParams.get("limit") ?? "24"),
+          deferTotal: url.searchParams.get("total")?.trim() === "later",
           recordTiming: (metric) => metrics.push(metric),
         }),
       );
@@ -818,7 +827,7 @@ async function handleRequest(request: Request): Promise<Response> {
       }
 
       const pdfBytes = await measureTiming(metrics, "pdf_fetch", () =>
-        cachedFetchPdf(pdfInfo.pdfUrl!),
+        pdfFetchCache.get(pdfInfo.pdfUrl!),
       );
 
       let renderedPage: Awaited<ReturnType<typeof renderPdfPageJpeg>>;
@@ -998,9 +1007,23 @@ async function handleRequest(request: Request): Promise<Response> {
   ) {
     const metrics: ServerTimingMetric[] = [];
     const entityId = decodeURIComponent(url.pathname.replace("/api/entities/", ""));
+    const pagesParam = url.searchParams.get("pages");
+    const pages = pagesParam === null ? undefined : parsePageRange(pagesParam);
+    if (pages === null) {
+      return withServerTiming(
+        apiError(
+          "invalid_page_number",
+          400,
+          `Parameter pages moet een pagina of bereik zijn, zoals 3 of 3-5, kreeg "${pagesParam}".`,
+        ),
+        requestStart,
+      );
+    }
 
     try {
-      const content = await measureTiming(metrics, "content", () => getEntityContent(entityId));
+      const content = await measureTiming(metrics, "content", () =>
+        getEntityContent(entityId, { pages }),
+      );
       if (!content) {
         const sourceKey = sourceKeyOfEntityId(entityId);
         const gone = sourceKey
@@ -1011,6 +1034,29 @@ async function handleRequest(request: Request): Promise<Response> {
         }
         return withServerTiming(
           apiError("entity_not_found", 404, "Resultaat niet gevonden"),
+          requestStart,
+          metrics,
+        );
+      }
+      if (pages && !content.pages) {
+        return withServerTiming(
+          apiError(
+            "pages_not_available",
+            404,
+            "Van dit item is geen tekst per pagina beschikbaar.",
+            {
+              hint: "Laat `pages` weg voor de hele tekst.",
+            },
+          ),
+          requestStart,
+          metrics,
+        );
+      }
+      if (content.pages?.length === 0) {
+        return withServerTiming(
+          apiError("pdf_page_not_found", 404, "Pagina niet gevonden", {
+            pageCount: content.pageCount,
+          }),
           requestStart,
           metrics,
         );

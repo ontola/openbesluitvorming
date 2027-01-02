@@ -191,7 +191,7 @@ Current implemented slices:
   actually been removed at the source (HTTP status only, no re-download), so
   a source-side deletion eventually surfaces without a manual takedown
   report. Confirmed-gone documents (3+ consecutive daily misses, tracked in
-  `document_revalidation`/`revalidation_cursor` in the ops SQLite) are only
+  `document_revalidation`/`revalidation_position` in the ops SQLite) are only
   reported, never auto-deleted by the sweep (the import's own retraction
   above is the one automatic path) — review and delete via
   `scripts/delete_document.ts`. Install with

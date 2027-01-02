@@ -535,6 +535,11 @@ export interface SourceCatalogEntry extends SourceDefinitionBase {
    * for a body that is not merged away but lives on inside it: Stadsgebied
    * Weesp inside Amsterdam. */
   partOfSourceKey?: string;
+  /** Catalog key of the municipality this body belongs to, for a district that
+   * is no municipality itself but keeps the type "gemeente", which is in every
+   * id it ever published (#370). Says what it is; unlike `partOfSourceKey` it
+   * does not change what a search returns. */
+  municipalityPartOf?: string;
   notubizOrganizationId?: number;
   ibabsSitename?: string;
   baseUrl?: string;
@@ -691,6 +696,10 @@ export interface AdminSourceOption {
   organizationType: string;
   implemented: boolean;
   isAggregate?: boolean;
+  /** Key of the municipality this source is a district of (#370). */
+  partOf?: string;
+  /** Other source keys a search on this one also returns. */
+  includedSourceKeys?: string[];
 }
 
 export interface AdminRunsResponse {
@@ -765,10 +774,21 @@ export interface SearchResult {
   entityType: string;
   entityTypeLabel: string;
   organization: string;
+  /** Source key behind the `organization` label. A search on one organization
+   * also returns the bodies merged into it, so it can differ from the filter. */
+  organizationKey?: string;
   date: string;
   title: string;
   summary: string;
   summaryHtml?: string;
+  /** Only set when `summary` was spoken rather than written. */
+  summarySource?: "transcript";
+  transcriptKind?: RecordingEntity["transcript_kind"];
+  /** The recording `summary` was spoken in, and the part of it that holds the
+   * matched words. The times are absent when they could not be found. */
+  recordingId?: string;
+  startSeconds?: number;
+  endSeconds?: number;
   sortDate?: string;
   downloadUrl?: string;
   matchedPage?: number;
@@ -783,6 +803,9 @@ export interface SearchResponse {
   results: SearchResult[];
   totalCount?: number;
   totalIsApproximate?: boolean;
+  /** Set when `total=later` left `totalCount` out because estimating it would
+   * have held up the results. The same request without it has the total. */
+  totalPending?: boolean;
   /** How many results paging can reach. Equal to `totalCount` unless the scan
    * ran out of budget, when it is the depth at which pages run dry. */
   reachableCount?: number;
@@ -850,10 +873,20 @@ export interface EntityContentResponse {
   dateModified?: string;
   dateModifiedIso?: string;
   markdownText?: string;
+  /** Instead of `markdownText`, when the request asked for pages. */
+  pages?: { pageNumber: number; markdown: string }[];
+  /** Pages with extracted text, and the document's own length where it is
+   * longer than that. */
+  pageCount?: number;
+  sourcePageCount?: number;
   downloadUrl?: string;
   contentType?: string;
   pdfUrl?: string;
   meetingId?: string;
+  /** The agenda items of that meeting that list this document. */
+  agendaItems?: { id: string; number?: string; title?: string }[];
+  /** The body that meets, when the entity is a Meeting. */
+  committee?: { id: string; name?: string };
   /** Where this entity is published at the source: the supplier's portal page
    * for a meeting, the supplier's file for a document (#340). */
   sourceUrl?: string;
@@ -929,6 +962,8 @@ export interface SourceStatus {
   label: string;
   supplier: Supplier;
   organizationType: OrganizationType;
+  /** Key of the municipality this source is a district of (#370). */
+  partOf?: string;
   cbsId?: string;
   state: SourceStatusState;
   /** When a full import last succeeded (or completed partially). Reindexes and

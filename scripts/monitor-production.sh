@@ -262,8 +262,9 @@ check_containers() {
   if [ "$EXPECT_WORKER" = "1" ] && [ -z "$worker" ]; then
     alert critical worker_not_running "Import worker is not running" "expected>=1 replica; scale with: docker compose up -d --scale worker=1 worker (set WOOZI_MONITOR_EXPECT_WORKER=0 to silence during intentional scale-down)"
   fi
+}
 
-
+ops_query() {
   sqlite3 -readonly "$OPS_DB" "$1" 2>/dev/null
 }
 

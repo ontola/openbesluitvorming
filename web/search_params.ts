@@ -63,10 +63,17 @@ const KNOWN_SEARCH_PARAMS = [
   "dateTo",
   "limit",
   "offset",
+  "total",
 ];
 
 function badRequest(code: ApiErrorCode, error: string, hint?: string): Response {
   return apiError(code, 400, error, hint ? { hint } : undefined);
+}
+
+/** Keys mix hyphens, underscores and neither, so a caller cannot guess which
+ * one an organization uses (#372). */
+function looseKey(key: string): string {
+  return key.toLowerCase().replace(/[^a-z0-9]/g, "");
 }
 
 export function validateSearchParams(url: URL): Response | null {
@@ -90,14 +97,17 @@ export function validateSearchParams(url: URL): Response | null {
     // rejects it.
     // The `all_*` collections only exist for the admin import screen. No document
     // carries such a key, so accepting one answered an exact zero (#349).
-    const known = listAdminSourceOptions().some(
-      (source) => source.key === organization && !source.isAggregate,
-    );
-    if (!known) {
+    const keys = listAdminSourceOptions()
+      .filter((source) => !source.isAggregate)
+      .map((source) => source.key);
+    if (!keys.includes(organization)) {
+      const alike = keys.filter((key) => looseKey(key) === looseKey(organization));
       return badRequest(
         "unknown_organization",
         `Onbekende organization "${organization}".`,
-        "Zie /api/sources voor geldige keys; deze zijn hoofdlettergevoelig.",
+        alike.length > 0
+          ? `Bedoel je ${alike.map((key) => `"${key}"`).join(" of ")}? Zie /api/sources voor alle keys.`
+          : "Zie /api/sources voor geldige keys; deze zijn hoofdlettergevoelig.",
       );
     }
   }
@@ -119,6 +129,15 @@ export function validateSearchParams(url: URL): Response | null {
       "unknown_sort",
       `Onbekende sort "${sort}".`,
       `Geldige waarden zijn ${SEARCH_SORTS.join(", ")}.`,
+    );
+  }
+
+  const total = url.searchParams.get("total")?.trim() ?? "";
+  if (total && total !== "later") {
+    return badRequest(
+      "invalid_total",
+      `Onbekende total "${total}".`,
+      "De enige geldige waarde is later; laat de parameter weg om het totaal meteen te krijgen.",
     );
   }
 

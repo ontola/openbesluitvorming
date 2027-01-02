@@ -28,6 +28,14 @@ async function withV3Projection(fn: () => Promise<void> | void): Promise<void> {
   }
 }
 
+/** Answers the rows-per-result sample, which goes to Quickwit's
+ * Elasticsearch-compatible endpoint, from the rows a stub already serves. */
+function sampleResponse(hits: unknown[]): Response {
+  return new Response(JSON.stringify({ hits: { hits: hits.map((_source) => ({ _source })) } }), {
+    headers: { "content-type": "application/json" },
+  });
+}
+
 Deno.test("searchMeetings dedupes to the latest hit and keeps the newest snippet", async () => {
   const originalFetch = globalThis.fetch;
 
@@ -1302,7 +1310,7 @@ Deno.test("the total does not move with the sort order", async () => {
     // A sorted scan sees documents with many pages first (5 rows per result);
     // relevance order collapses 2 to 1. Same index, different sample.
     const perResult = body.sort_by ? 5 : 2;
-    const maxHits = Number(body.max_hits);
+    const maxHits = Number(body.max_hits ?? body.size);
     const startOffset = Number(body.start_offset ?? 0);
     const hits = Array.from({ length: maxHits }, (_, index) => {
       const row = startOffset + index;
@@ -1319,6 +1327,9 @@ Deno.test("the total does not move with the sort order", async () => {
         content: "schriftelijke vragen over van alles",
       };
     });
+    if (body.size) {
+      return sampleResponse(hits);
+    }
     // num_hits from a scan page is deliberately partial, as Quickwit's is
     // without count_all.
     return new Response(JSON.stringify({ num_hits: 4190, hits }), {
@@ -1430,7 +1441,7 @@ Deno.test("a phrase search makes no sample request, and none after a failed coun
       }
       return new Response(JSON.stringify({ num_hits: 500_000, hits: [] }));
     }
-    const maxHits = Number(body.max_hits);
+    const maxHits = Number(body.max_hits ?? body.size);
     const startOffset = Number(body.start_offset ?? 0);
     const hits = Array.from({ length: maxHits }, (_, index) => {
       const row = startOffset + index;
@@ -1447,10 +1458,11 @@ Deno.test("a phrase search makes no sample request, and none after a failed coun
         content: "motie vreemd aan de orde van de dag",
       };
     });
-    return new Response(JSON.stringify({ num_hits: 4190, hits }));
+    return body.size
+      ? sampleResponse(hits)
+      : new Response(JSON.stringify({ num_hits: 4190, hits }));
   };
-  const isSample = (body: Record<string, unknown>) =>
-    !body.count_all && body.start_offset === undefined;
+  const isSample = (body: Record<string, unknown>) => body.size !== undefined;
 
   try {
     globalThis.fetch = serve as typeof globalThis.fetch;
@@ -1475,6 +1487,128 @@ Deno.test("a phrase search makes no sample request, and none after a failed coun
       countFails = true;
       await searchMeetings({ query: "motie orde", sort: "date_desc", limit: 24 });
       assert(!requests.some(isSample), "no sample once the count has failed");
+    });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+Deno.test("the sample behind the total asks for ids only, once per query", async () => {
+  // The sample used to download 2,000 whole rows, 53 to 182 MB of text per
+  // query, to count distinct ids. Pages of one query opened at the same time
+  // each downloaded it again.
+  const originalFetch = globalThis.fetch;
+  const samples: Array<{ url: URL; body: Record<string, unknown> }> = [];
+  const timings: string[] = [];
+  const serve = async (input: unknown, init?: unknown) => {
+    const body = JSON.parse(String((init as { body?: string } | undefined)?.body ?? "{}"));
+    if (body.count_all) {
+      return new Response(JSON.stringify({ num_hits: 500_000, hits: [] }));
+    }
+    const startOffset = Number(body.start_offset ?? 0);
+    const hits = Array.from({ length: Number(body.max_hits ?? body.size) }, (_, index) => ({
+      time: "2026-03-31T11:00:00Z",
+      entity_id: `document:notubiz:gemeente:ermelo:${Math.floor((startOffset + index) / 4)}#page=${index}`,
+      parent_entity_id: `document:notubiz:gemeente:ermelo:${Math.floor((startOffset + index) / 4)}`,
+      entity_type: "DocumentPage",
+      name: "Kermisterrein",
+      start_date: "2025-01-14T17:00:00Z",
+      source_key: "ermelo",
+    }));
+    if (body.size) {
+      samples.push({ url: new URL(String(input)), body });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return sampleResponse(hits);
+    }
+    return new Response(JSON.stringify({ num_hits: 4190, hits }));
+  };
+
+  try {
+    globalThis.fetch = serve as typeof globalThis.fetch;
+    await withV3Projection(async () => {
+      const pages = await Promise.all(
+        [0, 24, 48].map((offset) =>
+          searchMeetings({
+            query: "kermisterrein",
+            sort: "date_desc",
+            limit: 24,
+            offset,
+            recordTiming: (metric) => timings.push(metric.name),
+          }),
+        ),
+      );
+      assert(samples.length === 1, `one sample for three pages, got ${samples.length}`);
+      const { url, body } = samples[0];
+      assert(url.pathname === "/api/v1/_elastic/woozi-events/_search", url.pathname);
+      assert(
+        url.searchParams.get("_source_includes") === "entity_id,entity_type,parent_entity_id",
+        "no text in the sample",
+      );
+      const queryString = (body.query as { query_string: Record<string, unknown> }).query_string;
+      assert(queryString.default_operator === "AND", "same meaning as the native query");
+      assert(
+        pages.every((page) => page.totalCount === 125_000),
+        `500,000 rows at 4 per result, got ${pages.map((page) => page.totalCount)}`,
+      );
+      assert(timings.includes("estimate"), "the estimate shows up in the timings");
+    });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+Deno.test("total=later returns the results without waiting for the sample", async () => {
+  const originalFetch = globalThis.fetch;
+  let numHits = 500_000;
+  let estimateRequests = 0;
+  const serve = async (_input: unknown, init?: unknown) => {
+    const body = JSON.parse(String((init as { body?: string } | undefined)?.body ?? "{}"));
+    if (body.count_all) {
+      estimateRequests += 1;
+      return new Response(JSON.stringify({ num_hits: numHits, hits: [] }));
+    }
+    const startOffset = Number(body.start_offset ?? 0);
+    const size = Math.min(Number(body.max_hits ?? body.size), numHits - startOffset);
+    const hits = Array.from({ length: size }, (_, index) => ({
+      time: "2026-03-31T11:00:00Z",
+      entity_id: `document:notubiz:gemeente:ermelo:${startOffset + index}`,
+      entity_type: "Document",
+      name: "Uitgesteld totaal",
+      start_date: "2025-01-14T17:00:00Z",
+      source_key: "ermelo",
+    }));
+    if (body.size) {
+      estimateRequests += 1;
+      return sampleResponse(hits);
+    }
+    return new Response(JSON.stringify({ num_hits: numHits, hits }));
+  };
+
+  try {
+    globalThis.fetch = serve as typeof globalThis.fetch;
+    await withV3Projection(async () => {
+      const ask = (query: string, deferTotal: boolean) =>
+        searchMeetings({ query, sort: "date_desc", limit: 24, deferTotal });
+
+      const first = await ask("uitgesteld totaal", true);
+      assert(first.results.length === 24 && first.hasMore === true, "the page is complete");
+      assert(first.totalPending === true, "the caller is told the total is missing");
+      assert(!("totalCount" in first), "no number rather than a wrong one");
+      assert(first.totalIsApproximate === true, "the total will be an estimate");
+      assert(estimateRequests === 0, "nothing is counted or sampled");
+
+      const full = await ask("uitgesteld totaal", false);
+      assert(full.totalCount === 500_000 && !full.totalPending, "without it the total is there");
+
+      const again = await ask("uitgesteld totaal", true);
+      assert(again.totalCount === 500_000, "a remembered ratio makes the total quick enough");
+
+      const phrase = await ask('"uitgesteld totaal"', true);
+      assert(phrase.totalCount !== undefined, "a phrase takes no sample, so nothing to put off");
+
+      numHits = 5;
+      const small = await ask("klein totaal", true);
+      assert(small.totalCount === 5 && !small.totalPending, "an exact total is never put off");
     });
   } finally {
     globalThis.fetch = originalFetch;

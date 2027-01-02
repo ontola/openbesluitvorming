@@ -151,20 +151,23 @@ added as needed; an existing one is not renamed or removed without a note here.
 | `unknown_sort` | 400 | `sort` is not one of the four documented orders |
 | `invalid_date` | 400 | `dateFrom` or `dateTo` is not a bare `YYYY-MM-DD` calendar date |
 | `invalid_limit` | 400 | `limit` is not an integer, or is below 1 |
+| `invalid_total` | 400 | `total` has another value than `later` |
 | `invalid_offset` | 400 | `offset` is not an integer, or is negative |
 | `unsupported_phrase_slop` | 400 | `query` uses the proximity notation `"a b"~10` |
 | `missing_query` | 400 | neither `query` nor `organization` was given; the hint names any parameter the API does not know, such as `q` |
-| `invalid_page_number` | 400 | the page number in a PDF page URL is not a positive integer |
+| `invalid_page_number` | 400 | the page number in a PDF page URL is not a positive integer, or `pages` on an entity is not a page or range such as `3` or `3-5` |
 | `invalid_scale` | 400 | `scale` on a PDF page URL is not `1` or `2` |
 | `missing_export_source` | 400 | an export call omitted `source` |
 | `unknown_export_source` | 400 | an export call named a source that does not exist |
 | `invalid_export_cursor` | 400 | `cursor` was not produced by an earlier export response |
+| `invalid_export_filter` | 400 | `since`, `op`, `entity_type` or `payload` on an export call has a value that does not exist, or a filter was given to the snapshot that only the change feed has |
 | `unknown_dcat_format` | 400 | `format` on `/api/dcat` is not `jsonld`, `turtle` or `rdfxml` |
 | `invalid_ods_ping` | 400 | the body of `/api/ods/ping` is not JSON with a `feedUrl` |
 | `entity_not_found` | 404 | no entity with that id |
 | `route_not_found` | 404 | the path under `/api/` is not an endpoint of this API, for example a typo or an old Open Raadsinformatie path |
 | `pdf_not_found` | 404 | the entity exists but carries no PDF |
 | `pdf_page_not_found` | 404 | the PDF exists but has no such page |
+| `pages_not_available` | 404 | `pages` was asked of an entity whose text is not stored per page; leave `pages` out for the whole text |
 | `unknown_ods_feed` | 404 | `/api/ods/ping` named a feed we do not follow |
 | `entity_removed` | 410 | the entity was removed; the body carries `reason` (as on a delete record in the change feed), `removedAt` and, for a document removed at the source, `meetingId` |
 | `rate_limited` | 429 | budget spent; see [Rate limits](#rate-limits) |
@@ -236,13 +239,14 @@ The recommended search endpoint. Returns grouped, deduplicated results with docu
 | Parameter | Type | Description |
 |-----------|------|-------------|
 | `query` | string | Search query. Required **unless** `organization` is given — a source key on its own browses that source without a search term. |
-| `organization` | string | Filter by source key (e.g. `soest`, `amsterdam`). Case-sensitive; an unknown key returns `400`. See [`/api/sources`](#sources). |
+| `organization` | string | Filter by source key (e.g. `soest`, `amsterdam`). Case-sensitive; an unknown key returns `400`, with a hint when only the case, hyphens or underscores differ. Also returns organizations merged into this one and bodies that are part of it: `amsterdam` includes `weesp` and `amsterdam_weesp`. See `includedSourceKeys` in [`/api/sources`](#sources). |
 | `entityType` | string | Filter by type: `Meeting`, `Document`, `Motion` or `Recording` (spoken word; matches resolve to their meeting). Case-sensitive; any other value returns `400`. |
 | `sort` | string | Sort order: `date_desc` (default), `date_asc`, `title_asc` or `relevance`. Any other value returns `400`. `title_asc` orders the fetched window rather than the whole result set. |
 | `dateFrom` | string | Earliest date, `YYYY-MM-DD` only (e.g. `2024-01-01`), inclusive. Filters on the result's `sortDate`, see [What the date is](#what-the-date-is). A value that is not a calendar date returns `400`; a time or time zone on the end is not accepted. |
 | `dateTo` | string | Latest date, same format, **inclusive of the whole day**: `dateFrom=2026-01-01&dateTo=2026-01-01` returns everything dated 1 January 2026, not nothing. It is a "tot en met", not a "tot". |
 | `offset` | integer | Pagination offset (default: 0). Must be zero or greater. Pages are cut from the deduplicated results, which are read from the top, so paging reaches a limited depth (a few hundred to about a thousand results); `reachableCount` in the answer says where it ends. To go further, narrow with `dateFrom` and `dateTo`, or harvest through the [export API](#bulk-export). |
 | `limit` | integer | Results per page (default: 24, minimum 1, values above 100 are capped at 100). |
+| `total` | string | `later` leaves `totalCount` out when estimating it would hold up the results; see below. Any other value returns `400`. |
 
 Parameters that cannot be honoured are refused with `400` rather than ignored:
 an unknown `entityType` used to drop the filter and quietly return everything,
@@ -264,6 +268,7 @@ curl "https://openbesluitvorming.nl/api/search?query=begroting&organization=soes
       "entityType": "Document",
       "entityTypeLabel": "Document",
       "organization": "Soest",
+      "organizationKey": "soest",
       "date": "7 november 2024",
       "sortDate": "2024-11-07T19:00:00Z",
       "title": "Raadsvoorstel begroting 2024",
@@ -282,6 +287,15 @@ curl "https://openbesluitvorming.nl/api/search?query=begroting&organization=soes
 }
 ```
 
+A search without `entityType` also reads the transcripts of recordings. Such a
+match is returned as its `Meeting`, with the spoken fragment as `summary`. It
+then carries `"summarySource": "transcript"` and `transcriptKind`: `asr` for
+automatic speech recognition, `corrected` for a transcript edited by a person.
+Text marked `asr` is not an approved record of the meeting. `recordingId` names
+the recording, and `startSeconds` and `endSeconds` the part of it in which the
+words were spoken, usually about two minutes. Other results do not have these
+fields.
+
 `totalCount` is how many results match; `reachableCount` is how many of them
 paging can reach. They differ only when `totalIsApproximate` is `true`: the
 search then stopped reading at its budget, and every page is read from the top
@@ -290,6 +304,13 @@ with the same budget, so no `offset` gets past `reachableCount`. `hasMore` is
 8,800 results and reach about 1,000 of them; to read the rest, narrow with
 `dateFrom` and `dateTo` until `totalIsApproximate` is `false`, or harvest
 through the [export API](#bulk-export).
+
+For a query that was not asked in the last ten minutes, estimating `totalCount`
+usually takes longer than finding the results. With `total=later` such an answer
+comes without `totalCount` and with `"totalPending": true`; every other field is
+as usual. Repeat the request without `total` to get the number. When the total
+is exact or quick to estimate, it is simply included. Each request counts
+towards the rate limit.
 
 ---
 
@@ -367,6 +388,14 @@ Lists all configured data sources.
   ]
 }
 ```
+
+A source whose search also returns other sources lists them in
+`includedSourceKeys`, for example `["weesp", "amsterdam_weesp"]` on `amsterdam`.
+
+The Amsterdam districts have `organizationType: "gemeente"`, because that is
+part of their ids, but they are not municipalities. They carry
+`"partOf": "amsterdam"`, here and in `/api/status`. To count municipalities,
+leave out the sources with `partOf`.
 
 ---
 
@@ -533,6 +562,12 @@ An entity that was removed answers `410` with code `entity_removed` instead of `
 
 `404` keeps meaning that no entity with that id was ever exported.
 
+**Query parameters:**
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `pages` | string | Documents only: one page (`3`) or a range (`3-5`). The answer then has `pages`, a list of `{"pageNumber": 3, "markdown": "..."}`, instead of `markdownText`. A range past the end stops at the last page; a page without text has an empty `markdown`. Costs 1 unit, like the whole text. Use it with `matchedPage` from a search result. |
+
 **Example:**
 
 ```bash
@@ -551,19 +586,32 @@ curl "https://openbesluitvorming.nl/api/entities/document%3Anotubiz%3Agemeente%3
   "date": "7 november 2024",
   "sortDate": "2024-11-07T19:00:00Z",
   "markdownText": "# Raadsvoorstel begroting 2024\n\n...",
+  "pageCount": 12,
   "downloadUrl": "https://...",
   "contentType": "application/pdf",
   "pdfUrl": "https://...",
   "meetingId": "meeting:notubiz:gemeente:soest:830424",
+  "agendaItems": [
+    { "id": "agenda_item:notubiz:gemeente:soest:...", "number": "5", "title": "Begroting 2024" }
+  ],
   "sourceUrl": "https://api.notubiz.nl/document/12345/1"
 }
 ```
+
+`pageCount` is how many pages have extracted text, which stops at a maximum per
+document; `sourcePageCount` is the document's own length, when known. Either can
+be absent.
 
 `meetingId` is always a meeting id, one `/api/entities` can open. It is absent
 when the document hangs off no meeting: a register entry (ingekomen stukken,
 raadsvoorstellen, toezeggingen) for which the source names no meeting. The
 export payload keeps the import's own parent in `is_referenced_by`, which for
 such a document is the organization.
+
+`agendaItems` are the items of that meeting's agenda that list the document,
+with the same `id` as in the meeting's `agenda`. It is absent when the meeting
+does not list it, which happens for register entries that only refer to a
+meeting.
 
 **Response (meeting):**
 
@@ -577,6 +625,7 @@ such a document is the organization.
   "date": "7 november 2024",
   "sortDate": "2024-11-07T19:00:00Z",
   "sourceUrl": "https://soest.notubiz.nl/vergadering/830424/Raadsvergadering",
+  "committee": { "id": "committee:notubiz:gemeente:soest:123", "name": "Gemeenteraad" },
   "agenda": [
     {
       "id": "...",
@@ -716,6 +765,9 @@ U+2029 inside strings are escaped as `\u0085`, `\u2028` and `\u2029`, so a
 splitter that also breaks on those (such as Python's `str.splitlines()`) still
 sees one record per line. Splitting on `\n` is the safest choice.
 
+Send `Accept-Encoding: gzip` (`curl --compressed`): the records are repetitive
+and shrink to between a fifth and a tenth of their size.
+
 ### `GET /api/export/snapshot`
 
 | Parameter | Type | Description |
@@ -723,6 +775,8 @@ sees one record per line. Splitting on `\n` is the safest choice.
 | `source` | string | Source key (required, see `/api/sources`) |
 | `cursor` | string | `X-Next-Cursor` from the previous page |
 | `limit` | integer | Records per page (default 500, max 1000) |
+| `entity_type` | string | Only these types, comma separated: `Meeting`, `Document`, `Motion`, `Recording`, `Committee`, `Party`, `Person` |
+| `payload` | string | `none` leaves `payload` out of every record |
 
 **Response headers:** `X-Next-Cursor`, `X-Has-More`, `X-Changes-Cursor`
 (cursor to start the changes feed from; take it from the first page).
@@ -734,9 +788,23 @@ sees one record per line. Splitting on `\n` is the safest choice.
 | `source` | string | Source key (required, see `/api/sources`) |
 | `cursor` | string | Position in the change log: the `seq` of the first record to return (inclusive). Omit to start from the beginning. |
 | `limit` | integer | Records per page (default 500, max 1000) |
+| `since` | string | Only records with a `time` from this moment on: `2026-12-01` or `2026-12-01T08:00:00Z` |
+| `op` | string | Only `upsert` or only `delete` records |
+| `entity_type` | string | Only these types, as on the snapshot |
+| `payload` | string | `none` leaves `payload` out of every record |
 
-**Response headers:** `X-Next-Cursor`, `X-Has-More`. An empty body with
-`X-Has-More: false` means you are caught up; store the cursor and poll later.
+**Response headers:** `X-Next-Cursor`, `X-Has-More`, `X-Head-Cursor` (the end of
+the feed). An empty body with `X-Has-More: false` means you are caught up;
+store the cursor and poll later.
+
+With `since`, `op` or `entity_type` a page looks at up to 5000 records and
+returns the ones that match. It can therefore hold fewer records than `limit`,
+**or none at all, while `X-Has-More` is `true`**: follow `X-Next-Cursor` until
+`X-Has-More` is `false`. What a source removed since 20 December:
+
+```bash
+curl --compressed -i "https://openbesluitvorming.nl/api/export/changes?source=texel&since=2026-12-20&op=delete&payload=none"
+```
 
 A `503` with code `export_failed` and a `Retry-After` header means object
 storage did not hand over that part of the log in time. Nothing is wrong with
@@ -977,11 +1045,10 @@ the votes but no text.
 
 ### Bulk: every motion of a source
 
-For analysis, use the export feed rather than paging search. Entity ids sort
-alphabetically, so `cursor=motion` jumps straight past the documents:
+For analysis, use the export feed rather than paging search:
 
 ```bash
-curl "https://openbesluitvorming.nl/api/export/snapshot?source=houten&cursor=motion&limit=200"
+curl "https://openbesluitvorming.nl/api/export/snapshot?source=houten&entity_type=Motion&limit=200"
 ```
 
 Each line is a record whose `payload` holds the same fields as above. Follow
@@ -1051,16 +1118,23 @@ as `summary`:
   "entityType": "Meeting",
   "organization": "Putten",
   "date": "25 juni 2026",
-  "summary": "… voor ons als SGP is daarbij het stikstof plan van de voet"
+  "summary": "… voor ons als SGP is daarbij het stikstof plan van de voet",
+  "summarySource": "transcript",
+  "transcriptKind": "asr",
+  "recordingId": "recording:notubiz:gemeente:putten:...",
+  "startSeconds": 3602.1,
+  "endSeconds": 3721.8
 }
 ```
 
 `summaryHtml` carries the same fragment with the matched term wrapped in
 `<b>`, for highlighting.
 
-The result carries no timestamp. To place a fragment in time, fetch the meeting
-and find the matching entry in `recordings[].segments`, each of which has
-`start_seconds` and `end_seconds`.
+`startSeconds` and `endSeconds` are the transcript segment that holds the
+matched words: seek `stream_url` of that recording to `startSeconds`. They are
+given for the first 24 such results of a page, and left out when the match is in
+a chapter title or a speaker's name, or when the transcript could not be read in
+time. `recordings[].segments` on the meeting then has the same times.
 
 ### Fetch a meeting's recordings
 
