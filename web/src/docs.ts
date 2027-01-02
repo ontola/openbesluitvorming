@@ -1,6 +1,10 @@
 import "./../styles.css";
 import { mount } from "svelte";
 import DocsPage from "./DocsPage.svelte";
+import FeedbackButton from "./FeedbackButton.svelte";
+import { startErrorReporting } from "./reporting.ts";
+
+startErrorReporting();
 
 const target = document.getElementById("docs-app");
 
@@ -27,3 +31,4 @@ const PAGES: Record<string, { source: string; title: string; lang: string }> = {
 const page = PAGES[window.location.pathname] ?? PAGES["/docs/api"];
 
 mount(DocsPage, { target, props: page });
+mount(FeedbackButton, { target: document.body });

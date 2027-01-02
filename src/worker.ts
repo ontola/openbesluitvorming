@@ -20,10 +20,16 @@ import {
 import { executeOpsJob } from "./ops/jobs.ts";
 import { computeAllowedIngestConcurrency } from "./ingest_scheduler.ts";
 import { IngestStallError, raceStallWatchdog } from "./ingest_watchdog.ts";
+import { reportCrashes, reportError } from "./error_reporting.ts";
 import { ingestStallTimeoutMs } from "./ingest_stall_timeout.ts";
 import type { IngestRunRecord } from "./types.ts";
 
 const POLL_INTERVAL_MS = 5000;
+
+// Only failures of the worker itself. A failed import is a supplier that did
+// not answer far more often than a bug, and it already has a run record, an
+// issue trail and the production monitor.
+reportCrashes("worker");
 
 // Stable id for this worker process so log output distinguishes replicas.
 const workerId =
@@ -279,6 +285,7 @@ while (true) {
     await pollAndExecute();
   } catch (error) {
     console.error("Poll cycle error", error);
+    void reportError(error, { service: "worker", event: "poll_cycle" });
   }
   // Not awaited: an ops job can run for minutes and must not hold up the
   // ingest queue. pollOpsJobs returns at once while one is active.
