@@ -5,12 +5,12 @@
  * Only responses calibrated against known-live and known-removed documents
  * count (2026-07-23, see scripts/revalidate_documents.ts for the history):
  *   - iBabs (PublicDownloadURL): 200 live, 403 or 404 gone.
- *   - Notubiz (api.notubiz.nl/document/{id}/{version}): 200 live, 400 with an
- *     XML `<error_code>` body gone ("Document kan niet gedownload worden"),
- *     except code 2495234254 ("U moet een token doorgeven"): superseded.
- *     Notubiz puts every earlier version behind a token once a newer one is
- *     published, so that answer says our address is old, not that the document
- *     is gone. Of 30 sampled on 2027-01-02, 24 downloaded at a later version.
+ *   - Notubiz (api.notubiz.nl/document/{id}/{version}): 200 live. A 400 with
+ *     an XML error is gone when it says "Document kan niet gedownload worden",
+ *     and superseded when it says "U moet een token doorgeven": Notubiz puts
+ *     every earlier version behind a token once a newer one is published, so
+ *     our address is old, not the document gone. Of 30 sampled on 2027-01-02,
+ *     24 downloaded at a later version.
  * Anything else, and every other supplier, is "unknown". Only "gone" is a
  * removal.
  */
@@ -19,7 +19,9 @@ import { ibabsDownloadRateLimiter } from "../ibabs/rate_limit.ts";
 
 export type SourcePresence = "live" | "gone" | "superseded" | "unknown";
 
-const NOTUBIZ_TOKEN_REQUIRED = "2495234254";
+/** Matched on the text: Notubiz renumbered its error codes in December 2026. */
+const NOTUBIZ_GONE = "Document kan niet gedownload worden";
+const NOTUBIZ_SUPERSEDED = "U moet een token doorgeven";
 
 /** Shared by the import and the revalidation sweep. The sweep used 10 s on
  * its own; a slow supplier then answers "unknown", which removes nothing. */
@@ -71,12 +73,12 @@ export async function probeDocumentAtSource(
     if (status === 400) {
       const body = await response.text().catch(() => "");
       const errorCode = /<error_code>([^<]*)<\/error_code>/.exec(body)?.[1]?.trim();
-      if (errorCode === NOTUBIZ_TOKEN_REQUIRED) {
-        return { presence: "superseded", url, status, error_code: errorCode };
-      }
-      return body.includes("<error_code>")
-        ? { presence: "gone", url, status, ...(errorCode ? { error_code: errorCode } : {}) }
-        : { presence: "unknown", url, status };
+      const presence = body.includes(NOTUBIZ_GONE)
+        ? "gone"
+        : body.includes(NOTUBIZ_SUPERSEDED)
+          ? "superseded"
+          : "unknown";
+      return { presence, url, status, ...(errorCode ? { error_code: errorCode } : {}) };
     }
     return { presence: "unknown", url, status };
   } finally {

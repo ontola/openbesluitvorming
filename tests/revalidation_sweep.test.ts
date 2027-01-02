@@ -118,16 +118,20 @@ Deno.test("an old version is not a removed document", async () => {
 
 Deno.test("Notubiz asking for a token means a newer version, not a removal", async () => {
   const originalFetch = globalThis.fetch;
-  const answer = async (code: string) => {
+  const answer = async (message: string) => {
     globalThis.fetch = () =>
       Promise.resolve(
-        new Response(`<error><error_code>${code}</error_code></error>`, { status: 400 }),
+        new Response(
+          `<error><error_code>1</error_code><message><![CDATA[${message}]]></message></error>`,
+          { status: 400 },
+        ),
       );
     return (await probeDocumentAtSource("notubiz", "https://api.notubiz.nl/document/1/1")).presence;
   };
   try {
-    assertEquals(await answer("2495234254"), "superseded");
-    assertEquals(await answer("16343473364"), "gone");
+    assertEquals(await answer("U moet een token doorgeven."), "superseded");
+    assertEquals(await answer("Document kan niet gedownload worden"), "gone");
+    assertEquals(await answer("Onbekende fout"), "unknown");
   } finally {
     globalThis.fetch = originalFetch;
   }

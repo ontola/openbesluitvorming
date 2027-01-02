@@ -39,10 +39,9 @@
 //   - iBabs (PublicDownloadURL, same publicdownload.aspx endpoint as ori3):
 //     HTTP 403 or 404 = gone. HTTP 200 = live. Anything else = unknown.
 //   - Notubiz (canonicalDocumentDownloadUrl, api.notubiz.nl/document/{id}/{version}):
-//     HTTP 400 with an XML body containing "<error_code>" = gone (observed
-//     message: "Document kan niet gedownload worden"). HTTP 200 = live.
-//     Error code 2495234254 ("U moet een token doorgeven") = superseded: a
-//     newer version exists, so never a miss.
+//     HTTP 400 with "Document kan niet gedownload worden" = gone. HTTP 400
+//     with "U moet een token doorgeven" = superseded: a newer version exists,
+//     so never a miss. HTTP 200 = live.
 //     Anything else (including a bare 404, which this endpoint does not use)
 //     = unknown.
 //   - Parlaeus / Gemeenteoplossingen: not yet calibrated. Always "unknown" --
