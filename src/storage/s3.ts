@@ -28,6 +28,8 @@ const DELETE_ATTEMPTS = 4;
 function deleteRetryDelayMs(attempt: number): number {
   return Math.min(300 * 2 ** (attempt - 1), 2_400);
 }
+/** Least time worth starting another attempt for when a read has a deadline. */
+const READ_MIN_ATTEMPT_MS = 500;
 const READ_RETRY_BASE_MS = 1_000;
 const READ_RETRY_MAX_MS = 16_000;
 
@@ -62,17 +64,26 @@ function defaultPublicEndpoint(endpoint: string): string {
   return endpoint;
 }
 
+/** Object storage refused a request or did not answer it in time. The message
+ * names the key, so it belongs in the log and not in a public answer. */
+export class ObjectStorageError extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = "ObjectStorageError";
+  }
+}
+
 function describeStorageError(action: string, key: string, error: unknown): Error {
   if (error instanceof Error) {
     const name = error.name?.trim() || "Error";
     const message = error.message?.trim();
     const summary = message && message !== name ? `${name}: ${message}` : name;
-    return new Error(`S3 ${action} failed for ${key}: ${summary}`, {
+    return new ObjectStorageError(`S3 ${action} failed for ${key}: ${summary}`, {
       cause: message && message !== name ? `${name}: ${message}` : name,
     });
   }
 
-  return new Error(`S3 ${action} failed for ${key}: ${String(error)}`);
+  return new ObjectStorageError(`S3 ${action} failed for ${key}: ${String(error)}`);
 }
 
 function encodeKeyPath(key: string): string {
@@ -95,6 +106,13 @@ async function errorSummary(response: Response): Promise<string> {
   const message = body.match(/<Message>([^<]*)<\/Message>/)?.[1];
   const detail = [code, message].filter(Boolean).join(": ");
   return `HTTP ${response.status}${detail ? ` (${detail})` : ""}`;
+}
+
+export interface ReadOptions {
+  /** `performance.now()` after which the read gives up. Without it a read
+   * keeps trying for up to two minutes, which suits an import and not someone
+   * waiting for a page. */
+  deadline?: number;
 }
 
 export interface StoredObject {
@@ -127,6 +145,13 @@ export class ObjectStorageClient {
       }),
       bucket,
       trimTrailingSlash(endpoint),
+    );
+  }
+
+  /** Whether a URL points into this bucket rather than at a supplier. */
+  holdsUrl(url: string): boolean {
+    return [this.endpoint, defaultPublicEndpoint(this.endpoint)].some((endpoint) =>
+      url.startsWith(`${endpoint}/${this.bucket}/`),
     );
   }
 
@@ -299,8 +324,8 @@ export class ObjectStorageClient {
     }
   }
 
-  async getObjectText(key: string): Promise<string> {
-    const bytes = await this.getObjectBytes(key);
+  async getObjectText(key: string, options: ReadOptions = {}): Promise<string> {
+    const bytes = await this.getObjectBytes(key, options);
     if (!bytes) {
       return "";
     }
@@ -555,19 +580,28 @@ export class ObjectStorageClient {
    * One such object then held a reindex slice for three minutes. So the
    * attempts are made here, each under an abort signal, and aws4fetch is only
    * asked to sign. Retried: a timeout, a network error, 429, and 5xx. Not
-   * retried: 404 (absent is an answer) and other 4xx. */
-  async getObjectBytes(key: string): Promise<Uint8Array | null> {
+   * retried: 404 (absent is an answer) and other 4xx.
+   *
+   * With a deadline the first attempt gets half of the time left, so that one
+   * slow answer still leaves room for a second attempt. */
+  async getObjectBytes(key: string, options: ReadOptions = {}): Promise<Uint8Array | null> {
     const url = this.objectUrl(key);
+    const deadline = options.deadline ?? Infinity;
+    const mayRetry = (attempt: number, delayMs: number) =>
+      attempt < READ_ATTEMPTS && performance.now() + delayMs + READ_MIN_ATTEMPT_MS <= deadline;
     let lastError: unknown;
     for (let attempt = 1; attempt <= READ_ATTEMPTS; attempt += 1) {
       let response: Response;
+      const left = Math.max(1, deadline - performance.now());
+      const timeoutMs = Math.min(READ_TIMEOUT_MS, attempt === 1 ? left / 2 : left);
       try {
         const signed = await this.client.sign(url, { method: "GET" });
-        response = await fetch(signed, { signal: AbortSignal.timeout(READ_TIMEOUT_MS) });
+        response = await fetch(signed, { signal: AbortSignal.timeout(Math.ceil(timeoutMs)) });
       } catch (error) {
         lastError = error;
-        if (attempt < READ_ATTEMPTS) {
-          await sleep(readRetryDelayMs(attempt, null));
+        const delayMs = readRetryDelayMs(attempt, null);
+        if (mayRetry(attempt, delayMs)) {
+          await sleep(delayMs);
           continue;
         }
         throw describeStorageError("read", key, error);
@@ -580,8 +614,9 @@ export class ObjectStorageClient {
       if (response.status === 429 || response.status >= 500) {
         const retryAfter = response.headers.get("retry-after");
         lastError = new Error(await errorSummary(response));
-        if (attempt < READ_ATTEMPTS) {
-          await sleep(readRetryDelayMs(attempt, retryAfter));
+        const delayMs = readRetryDelayMs(attempt, retryAfter);
+        if (mayRetry(attempt, delayMs)) {
+          await sleep(delayMs);
           continue;
         }
         throw describeStorageError("read", key, lastError);
@@ -595,8 +630,9 @@ export class ObjectStorageClient {
       } catch (error) {
         // The body can stall after the headers arrived; the signal covers it.
         lastError = error;
-        if (attempt < READ_ATTEMPTS) {
-          await sleep(readRetryDelayMs(attempt, null));
+        const delayMs = readRetryDelayMs(attempt, null);
+        if (mayRetry(attempt, delayMs)) {
+          await sleep(delayMs);
           continue;
         }
         throw describeStorageError("read", key, error);

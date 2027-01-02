@@ -177,9 +177,9 @@ added as needed; an existing one is not renamed or removed without a note here.
 | `stats_failed` | 500 | `/api/stats` could not be assembled |
 | `status_failed` | 500 | `/api/status` could not be assembled |
 | `export_failed` | 500, 503 | an export page could not be read; a 503 means object storage did not answer in time and carries `Retry-After`, so retrying later makes sense |
-| `pdf_fetch_failed` | 500, 502 | the source PDF could not be retrieved |
-| `pdf_render_failed` | 500 | the page could not be rendered to an image |
-| `entity_content_failed` | 500 | the entity's content could not be assembled |
+| `pdf_fetch_failed` | 500, 502, 503 | the source PDF could not be retrieved, for the whole file or for one page image. A 502 means the host of the PDF did not hand it over and carries its answer as `source_status`; a 4xx there usually stays, so retrying soon does not help. That is not proof that the document was removed |
+| `pdf_render_failed` | 500, 503 | the page could not be rendered to an image; 503 as for `entity_content_failed` |
+| `entity_content_failed` | 500, 503 | the entity's content could not be assembled; a 503 means object storage did not answer in time and carries `Retry-After` |
 
 A failing search adds a `request_id`:
 

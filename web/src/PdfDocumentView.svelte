@@ -155,6 +155,16 @@
       }
 
       if (!response.ok) {
+        // Nothing of this PDF can be shown, so say why instead of leaving an
+        // empty page. A link to the file would only repeat the failure.
+        if (pageCount === 0) {
+          const body = (await response.json().catch(() => null)) as
+            | { code?: string; error?: string }
+            | null;
+          if (body?.code === "pdf_fetch_failed" && body.error) {
+            error = body.error;
+          }
+        }
         pageEntries.set(pageNumber, { number: pageNumber, blobUrl: null, loading: false, error: true });
         syncPages();
         return;
@@ -345,17 +355,14 @@
 </script>
 
 <div bind:this={containerEl} class="pdf-document" on:scroll={scheduleScrollCheck} tabindex="-1">
-  {#if initialPagePending && !error}
+  {#if error}
+    <p class="detail-sheet__pdf-fallback" role="status">{error}</p>
+  {:else if initialPagePending}
     <!-- `loading` only spans a synchronous block, so it never covers the real
          wait: fetching the first page image. Hold the labelled state until a
          page has arrived (or failed, so a broken document still falls through
          to its own placeholder rather than loading forever). -->
     <ReaderLoading label="PDF wordt geladen…" variant="pages" />
-  {:else if error}
-    <p class="detail-sheet__pdf-fallback">
-      {error}
-      <a href={url} target="_blank" rel="noopener">Open PDF in nieuw tabblad</a>
-    </p>
   {:else}
     <div class="pdf-document__pages">
       {#each pages as page (page.number)}

@@ -155,3 +155,48 @@ Deno.test("streamObjectLines gives up on a body that goes silent (#429)", async 
     ),
   );
 });
+
+Deno.test("a read with a deadline gives up there, after one more attempt", async () => {
+  // Someone waiting for a page is not served by six attempts: while storage
+  // did not answer on 2 January 2027, two pages took two minutes to fail.
+  let calls = 0;
+  const stub: FetchFn = () => {
+    calls += 1;
+    return Promise.resolve(new Response("SlowDown", { status: 503 }));
+  };
+  const storage = await ObjectStorageClient.fromEnvironment();
+  const started = performance.now();
+  const error = await assertRejects(() =>
+    withFetch(stub, () =>
+      storage.getObjectText("text/doc.md", { deadline: performance.now() + 2_000 }),
+    ),
+  );
+  assertEquals((error as Error).name, "ObjectStorageError");
+  assertEquals(calls, 2);
+  assert(performance.now() - started < 2_000, "gave up within the deadline");
+});
+
+Deno.test("a hanging read does not use up the whole deadline", async () => {
+  let calls = 0;
+  const stub: FetchFn = (_input, init) => {
+    calls += 1;
+    return new Promise((_resolve, reject) => {
+      init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+    });
+  };
+  const storage = await ObjectStorageClient.fromEnvironment();
+  const started = performance.now();
+  await assertRejects(() =>
+    withFetch(stub, () =>
+      storage.getObjectBytes("text/doc.md", { deadline: performance.now() + 60 }),
+    ),
+  );
+  assertEquals(calls, 1, "no time left for a second attempt");
+  assert(performance.now() - started < 60, "the first attempt gets half of it");
+});
+
+Deno.test("a URL in our bucket is told apart from a supplier's", async () => {
+  const storage = await ObjectStorageClient.fromEnvironment();
+  assert(storage.holdsUrl("https://storage.test/test-bucket/originals/a.pdf"), "ours");
+  assert(!storage.holdsUrl("https://api.notubiz.nl/document/17150009/1"), "theirs");
+});
