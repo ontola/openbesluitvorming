@@ -1,7 +1,8 @@
-/** Errors and feedback to Sentry, sent by our own server and by nothing else.
+/** Errors and feedback to GlitchTip, Ontola's own error tracker, sent by our
+ * own server and by nothing else. GlitchTip speaks Sentry's protocol.
  *
  * There is deliberately no Sentry SDK here. In the browser it would make every
- * visitor's browser talk to a third party, and record breadcrumbs that hold
+ * visitor's browser talk to another server, and record breadcrumbs that hold
  * what somebody searched for. In Deno it brings its own OpenTelemetry setup,
  * next to the built-in one that feeds SigNoz. What we need is one HTTP request
  * in a documented format, so that is what this is:
@@ -49,9 +50,9 @@ export type FeedbackReport = {
   errorId?: string;
 };
 
-type SentryTarget = { url: string; key: string };
+type ReportTarget = { url: string; key: string };
 
-export function parseDsn(dsn: string | undefined): SentryTarget | null {
+export function parseDsn(dsn: string | undefined): ReportTarget | null {
   if (!dsn?.trim()) {
     return null;
   }
@@ -129,8 +130,8 @@ function baseEvent(id: string, service: ReportService) {
     platform: service === "browser" ? "javascript" : "node",
     environment: Deno.env.get("WOOZI_SENTRY_ENVIRONMENT") || "development",
     release: `openbesluitvorming@${currentVersion()}`,
-    // Without this Sentry fills in the address the event came from. That is
-    // our own server, never a visitor, but it is wrong as a location too.
+    // Sentry honours this; GlitchTip ignores it and keeps the address the event
+    // came from, cut short. That is our own server, never a visitor.
     sdk: { name: "openbesluitvorming.reporter", version: "1.0.0", settings: { infer_ip: "never" } },
   };
 }
@@ -152,23 +153,28 @@ export function buildErrorEvent(id: string, report: ErrorReport) {
   };
 }
 
+/** An ordinary event, not Sentry's `feedback` type: GlitchTip answers 200 to
+ * that one, but makes no issue of it, so nobody would be told. The text and the
+ * address are not in the title, which ends up in alert mails. The fingerprint
+ * keeps every message an issue of its own. */
 export function buildFeedbackEvent(id: string, report: FeedbackReport) {
   return {
     ...baseEvent(id, "browser"),
-    type: "feedback",
     level: "info",
+    message: { formatted: `Feedback (${report.screen})` },
+    fingerprint: ["feedback", id],
     tags: {
       service: "browser",
       screen: report.screen,
       client_platform: report.platform,
       client_version: report.version,
+      ...(report.errorId ? { error_id: report.errorId } : {}),
     },
     contexts: {
       feedback: {
         message: report.message,
         source: "feedbackknop",
         ...(report.contactEmail ? { contact_email: report.contactEmail } : {}),
-        ...(report.errorId ? { associated_event_id: report.errorId } : {}),
       },
     },
   };
@@ -178,16 +184,16 @@ export function reportingEnabled(): boolean {
   return parseDsn(Deno.env.get("WOOZI_SENTRY_DSN")) !== null;
 }
 
-/** True when Sentry took it. Never throws: a report that cannot be delivered
+/** True when it was accepted. Never throws: a report that cannot be delivered
  * must not break the request it is about. */
-async function send(type: "event" | "feedback", id: string, event: unknown): Promise<boolean> {
+async function send(type: "error" | "feedback", id: string, event: unknown): Promise<boolean> {
   const target = parseDsn(Deno.env.get("WOOZI_SENTRY_DSN"));
   if (!target) {
     return false;
   }
   const body = [
     JSON.stringify({ event_id: id, sent_at: new Date().toISOString() }),
-    JSON.stringify({ type, content_type: "application/json" }),
+    JSON.stringify({ type: "event", content_type: "application/json" }),
     JSON.stringify(event),
   ].join("\n");
   try {
@@ -202,11 +208,11 @@ async function send(type: "event" | "feedback", id: string, event: unknown): Pro
     });
     await response.body?.cancel();
     if (!response.ok) {
-      console.warn(`Sentry did not accept a ${type}: ${response.status}`);
+      console.warn(`GlitchTip did not accept a ${type}: ${response.status}`);
     }
     return response.ok;
   } catch (error) {
-    console.warn(`Sentry is unreachable: ${error instanceof Error ? error.name : "error"}`);
+    console.warn(`GlitchTip is unreachable: ${error instanceof Error ? error.name : "error"}`);
     return false;
   }
 }
@@ -256,7 +262,7 @@ export async function sendErrorReport(report: ErrorReport): Promise<string | und
     return undefined;
   }
   const id = eventId();
-  return (await send("event", id, buildErrorEvent(id, report))) ? id : undefined;
+  return (await send("error", id, buildErrorEvent(id, report))) ? id : undefined;
 }
 
 export async function sendFeedback(report: FeedbackReport): Promise<boolean> {

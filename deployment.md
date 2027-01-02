@@ -1073,13 +1073,14 @@ Satellite nodes (extraction workers, ori3) run a hostmetrics-only collector
 visible in SigNoz's Infrastructure view. New extraction hosts get it from
 cloud-init when `TF_VAR_signoz_ingestion_key` is set at apply time.
 
-### Errors and feedback (Sentry)
+### Errors and feedback (GlitchTip)
 
 Uncaught errors, 5xx answers, browser errors and the feedback form go to the
-Sentry project `openbesluitvorming`, sent by the web and worker containers
-(`src/error_reporting.ts`). The project lives in the EU organisation
-`ontola-eu`. Its DSN is the default in `docker-compose.production.yml`; a DSN
-can only send events, so it is not a secret. To turn reporting off, set
+project `openbesluitvorming` on Ontola's own GlitchTip server
+(`monitor.ontola.io`), sent by the web and worker containers
+(`src/error_reporting.ts`). GlitchTip speaks Sentry's protocol, hence the
+variable names. The DSN is the default in `docker-compose.production.yml`; a
+DSN can only send events, so it is not a secret. To turn reporting off, set
 `WOOZI_SENTRY_DSN=` (empty) in `/opt/woozi/.env` and recreate both containers;
 the feedback form then points to GitHub. `/meldingen/status` says which it is.
 
@@ -1087,7 +1088,9 @@ After the first deploy, check both routes once: send a message through the
 feedback button, and run
 `dispatchEvent(new ErrorEvent("error", { error: ... }))` with an error raised
 from a script of the site. A repeat of the same error is sent at most once a
-minute.
+minute. Feedback arrives as an issue "Feedback (<screen>)"; the message and
+the optional e-mail address are under its contexts, so that they stay out of
+issue titles and alert mails.
 
 ## Known Operational Notes
 

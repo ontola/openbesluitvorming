@@ -1,4 +1,4 @@
-import { assertEquals, assertStringIncludes } from "jsr:@std/assert";
+import { assertEquals, assertNotEquals, assertStringIncludes } from "jsr:@std/assert";
 import {
   buildErrorEvent,
   buildFeedbackEvent,
@@ -64,7 +64,7 @@ Deno.test("stacks of Chrome, Firefox and Deno become frames, innermost last", ()
   assertEquals(deno[0].in_app, true);
 });
 
-Deno.test("events carry no user and tell Sentry not to add an address", () => {
+Deno.test("events carry no user and ask not to add an address", () => {
   const error = buildErrorEvent("a".repeat(32), {
     service: "web",
     event: "search_failed",
@@ -85,6 +85,24 @@ Deno.test("events carry no user and tell Sentry not to add an address", () => {
   assertEquals("contact_email" in feedback.contexts.feedback, false);
 });
 
+Deno.test("feedback is an issue of its own, with the text outside the title", () => {
+  const build = (id: string) =>
+    buildFeedbackEvent(id, {
+      message: "Bel mij op",
+      contactEmail: "jan@example.org",
+      screen: "Document",
+      platform: "Firefox 147 op Linux",
+      version: "77ac1e7",
+    });
+  const event = build("b".repeat(32));
+  // GlitchTip accepts the type "feedback" but shows nothing for it.
+  assertEquals("type" in event, false);
+  assertEquals(event.message.formatted, "Feedback (Document)");
+  assertEquals(event.contexts.feedback.message, "Bel mij op");
+  assertEquals(event.contexts.feedback.contact_email, "jan@example.org");
+  assertNotEquals(event.fingerprint, build("c".repeat(32)).fingerprint);
+});
+
 Deno.test("a repeating failure is reported once a minute, and all together are capped", () => {
   const throttle = new ReportThrottle(60_000, 2);
   const start = 1_000_000;
@@ -95,7 +113,7 @@ Deno.test("a repeating failure is reported once a minute, and all together are c
   assertEquals(throttle.allow("a", start + 60_000), true);
 });
 
-Deno.test("a search failure leaves for Sentry without the search query", async () => {
+Deno.test("a search failure is reported without the search query", async () => {
   const realFetch = globalThis.fetch;
   let sent = "";
   globalThis.fetch = ((_url: string, init: RequestInit) => {
