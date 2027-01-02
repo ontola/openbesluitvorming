@@ -136,16 +136,33 @@ function baseEvent(id: string, service: ReportService) {
   };
 }
 
+/** What tells one failure from another: kind, place, never the text. */
+function failureKey(report: ErrorReport): string[] {
+  const top = report.frames.at(-1);
+  return [
+    report.service,
+    report.event,
+    report.type,
+    top ? `${top.filename}:${top.lineno}:${top.colno}` : "",
+  ];
+}
+
+/** The title of an issue (type and value) is mailed by a third party, and no
+ * scrubbing catches every name or search term. So it says what failed and
+ * where; the scrubbed message is in the contexts, which stay on the server. */
 export function buildErrorEvent(id: string, report: ErrorReport) {
+  const top = report.frames.at(-1);
   return {
     ...baseEvent(id, report.service),
     level: "error",
+    fingerprint: failureKey(report),
+    contexts: { error: { message: report.message } },
     tags: { service: report.service, event: report.event, ...report.tags },
     exception: {
       values: [
         {
           type: report.type.slice(0, 100),
-          value: report.message,
+          value: top ? `${report.event} (${top.filename}:${top.lineno})` : report.event,
           ...(report.frames.length > 0 ? { stacktrace: { frames: report.frames } } : {}),
         },
       ],
@@ -256,9 +273,7 @@ const throttle = new ReportThrottle();
 
 /** Sends one error. Returns its id, or undefined when it was not sent. */
 export async function sendErrorReport(report: ErrorReport): Promise<string | undefined> {
-  const top = report.frames.at(-1);
-  const key = [report.service, report.event, report.type, top?.filename, top?.lineno].join("|");
-  if (!reportingEnabled() || !throttle.allow(key)) {
+  if (!reportingEnabled() || !throttle.allow(failureKey(report).join("|"))) {
     return undefined;
   }
   const id = eventId();

@@ -123,9 +123,13 @@ export function createReportsHandler(overrides: Partial<Deps> = {}) {
     }
     const body = await readJson(request);
     const origin = new URL(request.url).host;
+    // Only our scripts: the path of a page can say which document was open.
     // The host is enough: TLS ends at Caddy, so the scheme differs here.
     const frames = parseStack(text(body?.stack, MAX_BODY_BYTES)).filter(
-      (frame) => URL.canParse(frame.abs_path) && new URL(frame.abs_path).host === origin,
+      (frame) =>
+        URL.canParse(frame.abs_path) &&
+        new URL(frame.abs_path).host === origin &&
+        frame.filename.startsWith("/assets/"),
     );
     // Without a frame of ours it is a browser extension or a made-up report.
     if (!body || frames.length === 0) {

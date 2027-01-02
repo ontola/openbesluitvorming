@@ -1088,9 +1088,12 @@ After the first deploy, check both routes once: send a message through the
 feedback button, and run
 `dispatchEvent(new ErrorEvent("error", { error: ... }))` with an error raised
 from a script of the site. A repeat of the same error is sent at most once a
-minute. Feedback arrives as an issue "Feedback (<screen>)"; the message and
-the optional e-mail address are under its contexts, so that they stay out of
-issue titles and alert mails.
+minute.
+
+Alert mails go through a third party and hold the issue title, so a title never
+has free text: an error is "<type>: <event> (<file>:<line>)", feedback is
+"Feedback (<screen>)". The error message, the feedback and the optional e-mail
+address are under the event's contexts.
 
 ## Known Operational Notes
 

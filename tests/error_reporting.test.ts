@@ -85,6 +85,21 @@ Deno.test("events carry no user and ask not to add an address", () => {
   assertEquals("contact_email" in feedback.contexts.feedback, false);
 });
 
+Deno.test("the title of an error holds no free text", () => {
+  const event = buildErrorEvent("a".repeat(32), {
+    service: "browser",
+    event: "browser_error",
+    type: "TypeError",
+    message: "jansen is not a function",
+    frames: parseStack("    at f (https://x.nl/assets/main-a.js:3:4)"),
+  });
+  const [exception] = event.exception.values;
+  assertEquals(exception.type, "TypeError");
+  assertEquals(exception.value, "browser_error (/assets/main-a.js:3)");
+  assertEquals(event.contexts.error.message, "jansen is not a function");
+  assertEquals(event.fingerprint.join().includes("jansen"), false);
+});
+
 Deno.test("feedback is an issue of its own, with the text outside the title", () => {
   const build = (id: string) =>
     buildFeedbackEvent(id, {

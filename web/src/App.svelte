@@ -2431,8 +2431,14 @@
             Gaat er in de site iets mis, dan stuurt je browser een foutmelding naar onze server: de technische
             omschrijving, het soort scherm, je browser en je besturingssysteem. Heb je de meting hierboven uitgezet,
             dan gebeurt dat niet. Met de feedbackknop stuur je je bericht en, als je dat invult, je e-mailadres; het
-            formulier laat zien wat er verder meegaat. Foutmeldingen en feedback komen terecht op een eigen server van Ontola bij Hetzner in Duitsland. Je IP-adres,
-            je zoekvraag en het document dat je open hebt sturen we niet mee.
+            formulier laat zien wat er verder meegaat. Je IP-adres, je zoekvraag en het document dat je open hebt
+            sturen we niet mee.
+          </p>
+          <p>
+            Foutmeldingen en feedback komen terecht op een eigen server van Ontola, bij Hetzner in Duitsland. We
+            bewaren ze daar 90 dagen. In back-ups kunnen ze daarna nog ongeveer drie weken staan. Ontola krijgt van
+            een nieuwe melding een mail via Postmark, een dienst in de VS. Daarin staat om wat voor melding het gaat,
+            niet wat je schreef of wat je e-mailadres is.
           </p>
 
           <h2>Disclaimer</h2>
