@@ -271,7 +271,10 @@ export async function confirmRemovalsAtSource(
   const kept: ConfirmedRemovals["kept"] = [];
   for (const entry of plan.remove) {
     const probe = await options.probe(options.supplier, urlOf(entry.entityId));
-    if (probe.presence === "gone") {
+    // A superseded version counts here: the document also left its meeting, so
+    // nothing public points at a newer one, and the version we hold is the one
+    // the supplier withdrew (often to anonymise it).
+    if (probe.presence === "gone" || probe.presence === "superseded") {
       remove.push({ ...entry, probe });
     } else {
       kept.push({ ...entry, probe });

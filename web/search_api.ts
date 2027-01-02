@@ -1889,9 +1889,11 @@ export async function getEntityContent(
     resolveAttachment?: boolean;
     /** Answer with these pages instead of the whole text (#384). */
     pages?: PageRange;
+    /** `performance.now()` after which stored text is no longer waited for. */
+    deadline?: number;
   } = {},
 ): Promise<EntityContentResponse | null> {
-  const { resolveAttachment = true, pages: pageRange } = options;
+  const { resolveAttachment = true, pages: pageRange, deadline } = options;
   const quickwit = new QuickwitClient();
   const response = await quickwit.search(
     `projection_version:${escapeTerm(currentProjectionVersion())} AND entity_id:${escapeTerm(entityId)}`,
@@ -1923,7 +1925,7 @@ export async function getEntityContent(
   if (pageRange) {
     if (pageChunksKey) {
       const storage = await ObjectStorageClient.fromEnvironment();
-      const raw = await storage.getObjectText(pageChunksKey);
+      const raw = await storage.getObjectText(pageChunksKey, { deadline });
       const chunks = raw ? parseStoredPageChunks(raw) : null;
       if (chunks) {
         pages = selectPages(chunks, pageRange);
@@ -1932,7 +1934,7 @@ export async function getEntityContent(
     }
   } else if (markdownKey) {
     const storage = await ObjectStorageClient.fromEnvironment();
-    markdownText = unwrapBracketedWords(await storage.getObjectText(markdownKey));
+    markdownText = unwrapBracketedWords(await storage.getObjectText(markdownKey, { deadline }));
   }
 
   let agenda = hit.payload?.agenda;
@@ -1991,7 +1993,10 @@ export async function getEntityContent(
   let motionAttachment: EntityContentResponse | null = null;
   const attachmentId = hit.payload?.attachment?.[0];
   if (motion && resolveAttachment && attachmentId && attachmentId !== entityId) {
-    motionAttachment = await getEntityContent(attachmentId, { resolveAttachment: false });
+    motionAttachment = await getEntityContent(attachmentId, {
+      resolveAttachment: false,
+      deadline,
+    });
   }
 
   return {

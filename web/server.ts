@@ -30,7 +30,7 @@ import {
   searchMeetings,
   startStatsRefreshLoop,
 } from "./search_api.ts";
-import { ObjectStorageClient } from "../src/storage/s3.ts";
+import { ObjectStorageClient, ObjectStorageError } from "../src/storage/s3.ts";
 import {
   parsePdfPageScale,
   pdfPageCacheKey,
@@ -49,6 +49,7 @@ import { validateSearchParams } from "./search_params.ts";
 import { entityGoneResponse, sourceKeyOfEntityId } from "./entity_gone.ts";
 import { SearchTimeoutError } from "../src/quickwit/client.ts";
 import { PdfFetchCache } from "./pdf_fetch_cache.ts";
+import { PdfSourceError, pdfSourceErrorResponse } from "./pdf_source.ts";
 import { phraseSearchSlots, SearchGate } from "./search_gate.ts";
 import { reportCrashes, reportError } from "../src/error_reporting.ts";
 import { createReportsHandler, REPORTS_PATH_PREFIX } from "./reports.ts";
@@ -230,6 +231,45 @@ async function measureTiming<T>(
   }
 }
 
+/** How long a visitor waits for object storage. The unbounded read took two
+ * minutes to fail while storage did not answer (2 January 2027). */
+const VISITOR_STORAGE_BUDGET_MS = 10_000;
+
+/** Answers a failed entity request and logs the reason, which the answer leaves
+ * out: storage errors name internal keys. */
+function entityFailure(
+  error: unknown,
+  entityId: string,
+  code: "pdf_fetch_failed" | "pdf_render_failed" | "entity_content_failed",
+  message: string,
+): Response {
+  const traceId = activeTraceId();
+  const storageFailed = error instanceof ObjectStorageError;
+  const response = storageFailed
+    ? apiError(
+        code,
+        503,
+        "De opslag gaf dit document niet op tijd. Probeer het over een minuut opnieuw.",
+        { retry_after_seconds: 60 },
+      )
+    : apiError(code, 500, message);
+  if (storageFailed) {
+    response.headers.set("Retry-After", "60");
+  }
+  console.error(
+    JSON.stringify({
+      level: "error",
+      event: "entity_request_failed",
+      code,
+      status: response.status,
+      entity_id: entityId,
+      ...(traceId ? { trace_id: traceId } : {}),
+      message: error instanceof Error ? error.message : String(error),
+    }),
+  );
+  return response;
+}
+
 async function downloadPdf(pdfUrl: string): Promise<Uint8Array> {
   // Covers the body too: a stalled download would otherwise hold its slot.
   const response = await fetch(pdfUrl, {
@@ -238,7 +278,7 @@ async function downloadPdf(pdfUrl: string): Promise<Uint8Array> {
   });
   if (!response.ok) {
     await response.body?.cancel();
-    throw new Error(`PDF ophalen mislukt: ${response.status}`);
+    throw new PdfSourceError(response.status);
   }
   return new Uint8Array(await response.arrayBuffer());
 }
@@ -788,14 +828,31 @@ async function handleRequest(request: Request): Promise<Response> {
     }
 
     const cacheKey = pdfPageCacheKey(entityId, pageNumber, scale);
-    const cached = await measureTiming(metrics, "cache", () => storage.getObjectBytes(cacheKey));
+    const deadline = performance.now() + VISITOR_STORAGE_BUDGET_MS;
+    let cached: Uint8Array | null;
+    try {
+      cached = await measureTiming(metrics, "cache", () =>
+        storage.getObjectBytes(cacheKey, { deadline }),
+      );
+    } catch (error) {
+      return withServerTiming(
+        entityFailure(
+          error,
+          entityId,
+          "pdf_render_failed",
+          "PDF-pagina kon niet worden weergegeven",
+        ),
+        requestStart,
+        metrics,
+      );
+    }
     if (cached) {
       const headers = new Headers({
         "content-type": "image/jpeg",
         "cache-control": "public, max-age=31536000, immutable",
       });
       const metadataText = await measureTiming(metrics, "meta", () =>
-        storage.getObjectText(pdfPageMetaKey(entityId)).catch(() => ""),
+        storage.getObjectText(pdfPageMetaKey(entityId), { deadline }).catch(() => ""),
       );
       if (metadataText) {
         try {
@@ -826,9 +883,21 @@ async function handleRequest(request: Request): Promise<Response> {
         );
       }
 
-      const pdfBytes = await measureTiming(metrics, "pdf_fetch", () =>
-        pdfFetchCache.get(pdfInfo.pdfUrl!),
-      );
+      let pdfBytes: Uint8Array;
+      try {
+        pdfBytes = await measureTiming(metrics, "pdf_fetch", () =>
+          pdfFetchCache.get(pdfInfo.pdfUrl!),
+        );
+      } catch (error) {
+        if (error instanceof PdfSourceError) {
+          return withServerTiming(
+            pdfSourceErrorResponse(error.status, storage.holdsUrl(pdfInfo.pdfUrl)),
+            requestStart,
+            metrics,
+          );
+        }
+        throw error;
+      }
 
       let renderedPage: Awaited<ReturnType<typeof renderPdfPageJpeg>>;
       try {
@@ -877,10 +946,11 @@ async function handleRequest(request: Request): Promise<Response> {
     } catch (error) {
       reportFailure(error, "pdf_render_failed");
       return withServerTiming(
-        apiError(
+        entityFailure(
+          error,
+          entityId,
           "pdf_render_failed",
-          500,
-          error instanceof Error ? error.message : "PDF-pagina kon niet worden weergegeven",
+          "PDF-pagina kon niet worden weergegeven",
         ),
         requestStart,
         metrics,
@@ -899,7 +969,9 @@ async function handleRequest(request: Request): Promise<Response> {
     );
 
     try {
-      const content = await measureTiming(metrics, "content", () => getEntityContent(entityId));
+      const content = await measureTiming(metrics, "content", () =>
+        getEntityContent(entityId, { deadline: performance.now() + VISITOR_STORAGE_BUDGET_MS }),
+      );
       if (!content?.pdfUrl) {
         return withServerTiming(
           apiError("pdf_not_found", 404, "PDF niet gevonden"),
@@ -943,8 +1015,9 @@ async function handleRequest(request: Request): Promise<Response> {
       }
 
       if (!upstream.ok && upstream.status !== 206) {
+        await upstream.body?.cancel();
         return withServerTiming(
-          apiError("pdf_fetch_failed", 502, `PDF ophalen mislukt (${upstream.status})`),
+          pdfSourceErrorResponse(upstream.status, storage.holdsUrl(content.pdfUrl)),
           requestStart,
           metrics,
         );
@@ -987,11 +1060,7 @@ async function handleRequest(request: Request): Promise<Response> {
     } catch (error) {
       reportFailure(error, "pdf_fetch_failed");
       return withServerTiming(
-        apiError(
-          "pdf_fetch_failed",
-          500,
-          error instanceof Error ? error.message : "PDF ophalen mislukt",
-        ),
+        entityFailure(error, entityId, "pdf_fetch_failed", "PDF ophalen mislukt"),
         requestStart,
         metrics,
       );
@@ -1022,7 +1091,10 @@ async function handleRequest(request: Request): Promise<Response> {
 
     try {
       const content = await measureTiming(metrics, "content", () =>
-        getEntityContent(entityId, { pages }),
+        getEntityContent(entityId, {
+          pages,
+          deadline: performance.now() + VISITOR_STORAGE_BUDGET_MS,
+        }),
       );
       if (!content) {
         const sourceKey = sourceKeyOfEntityId(entityId);
@@ -1065,11 +1137,7 @@ async function handleRequest(request: Request): Promise<Response> {
     } catch (error) {
       reportFailure(error, "entity_content_failed");
       return withServerTiming(
-        apiError(
-          "entity_content_failed",
-          500,
-          error instanceof Error ? error.message : "Documentinhoud ophalen mislukt",
-        ),
+        entityFailure(error, entityId, "entity_content_failed", "Documentinhoud ophalen mislukt"),
         requestStart,
         metrics,
       );
