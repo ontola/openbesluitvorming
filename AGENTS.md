@@ -198,7 +198,8 @@ Current implemented slices:
   `scripts/install-production-revalidate.sh`. See
   `docs_internal/bsn-takedown.md` ("Stap 6") for the per-supplier
   "genuinely gone" calibration and the org-wide-outage-vs-real-deletion
-  distinction.
+  distinction. Notubiz asking for a token means our stored version is old, not
+  that the document is gone; the sweep ignores it.
 - The scheduler (`src/scheduler.ts`) enqueues a -7..+28 day window for every
   source nightly, and on Saturday night also the 90..8 days before it. That
   sweep catches documents attached to a meeting weeks after it took place
